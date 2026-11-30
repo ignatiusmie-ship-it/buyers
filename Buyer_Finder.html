@@ -717,6 +717,17 @@ dialog.up { border-radius: 6px; }
 .dl-head .t.small { font-size: 12.5px; margin-top: 2px; }
 .mand-new.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 
+
+/* ---------- the read: what the numbers mean, live and past mandates */
+.facts small { display: block; font-size: 11px; color: var(--muted); margin-top: 1px; white-space: nowrap; }
+.dl-read { margin: 4px 0 14px; padding: 10px 14px 10px 16px; border-left: 3px solid var(--accent); background: var(--panel, transparent); max-width: 980px; }
+.dl-read h2 { font-size: 13px; font-weight: 600; margin: 0 0 6px; }
+.dl-read ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 5px; }
+.dl-read li { position: relative; padding-left: 16px; font-size: 13.5px; line-height: 1.45; }
+.dl-read li::before { content: ""; position: absolute; left: 2px; top: .55em; width: 6px; height: 6px; border-radius: 50%; background: var(--muted); }
+.dl-read li.warn::before { background: #c27a12; } .dl-read li.good::before { background: #2f7d4f; } .dl-read li.info::before { background: var(--accent); }
+.dl-read.past { border-left-color: var(--line); }
+.mand .mg.past { color: var(--muted); }
 /* ---------- sign-in gate (secure build) */
 body.gated > :not(.gate):not(script):not(dialog) { display: none !important; }
 .gate { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; padding: 24px;
@@ -1536,7 +1547,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
       if (panel.countries && panel.countries.size && !panel.countries.has(r.co || "(blank)")) continue;
       if (panel.own && panel.own.size && !panel.own.has(r.o || "(blank)")) continue;
       if (panel.cats && panel.cats.size && !panel.cats.has(r.c || "(blank)")) continue;
-      if (panel.models && panel.models.size && !panel.models.has(r.m || "(blank)")) continue;
+      if (panel.models && panel.models.size && !panel.models.has(r.m === "Software" ? "SaaS" : r.m || "(blank)")) continue;
       if (panel.specs && panel.specs.size) {
         const have = panel.also === false ? r._capP : r._capL;
         if (![...panel.specs].some(v => v === "(blank)" ? !have.size : have.has(v))) continue;
@@ -1780,10 +1791,10 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
         th.adj = same < 0.5 ? ad * (0.55 + 0.45 * Math.max(ve, ec)) : 0;
         th.eco = ec * (0.45 + 0.55 * capFit);
         th.vert = ve * (vertKey ? 0.75 + 0.25 * capFit : 0.3 + 0.7 * capFit);
-        if (same >= 0.3) why.push("Does the same: " + CAP_LABEL[sameTag] + (r._caps.get(sameTag) || "").replace(/.*/, m => m.includes("p") ? " (primary)" : ""));
-        if (th.adj >= 0.25) why.push("Would add it: already does " + CAP_LABEL[adTag]);
-        if (ec >= 0.3) why.push(CAP_LABEL[ecTag]);
-        if (ve >= 0.3) why.push("Serves " + CAP_LABEL[veTag] + (/[pm]/.test(r._caps.get(veTag) || "") ? " (main market)" : ""));
+        if (same >= 0.3) why.push(/p/.test(r._caps.get(sameTag) || "") ? "Same business: " + CAP_LABEL[sameTag] + " is its core" : "Also does " + CAP_LABEL[sameTag]);
+        if (th.adj >= 0.25) why.push("Would add it to its " + CAP_LABEL[adTag] + " business");
+        if (ec >= 0.3) why.push(CAP_LABEL[ecTag] + " partner");
+        if (ve >= 0.3) why.push(/[pm]/.test(r._caps.get(veTag) || "") ? CAP_LABEL[veTag] + " is its main market" : "Also serves " + CAP_LABEL[veTag]);
       } else {
         // investors: a holding in the space (add-on platform), a stated focus, the fund's size range
         let own = 0, ownTag = null;
@@ -1803,8 +1814,8 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
         th.peown = own * 0.95;
         th.pefocus = foc;
         th.pesize = generalist ? 0.3 : 0.12;
-        if (own) why.push("Owns " + (r.pf[ownTag] || []).slice(0, 3).join(", ") + " (" + CAP_LABEL[ownTag] + ")");
-        if (foc >= 0.25) why.push("Focus: " + (focTag ? CAP_LABEL[focTag] : bfName));
+        if (own) why.push("Add-on fit: owns " + (r.pf[ownTag] || []).slice(0, 3).join(", ") + " in " + CAP_LABEL[ownTag]);
+        if (foc >= 0.25) why.push("Invests in " + (focTag ? CAP_LABEL[focTag] : bfName));
         if (generalist && !own && foc < 0.25) why.push("Generalist fund");
       }
       // ---- our history: who engaged on similar mandates, who passed
@@ -1819,8 +1830,8 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
         const sm = sim[p]; if (!sm) continue;
         const e = k >= 8 ? 1 : k >= 7 ? 0.85 : k >= 5 ? 0.55 : k >= 3 ? 0.35 : /^interested/i.test(s) ? 0.4 : k === 2 ? 0.06 : 0;
         miss *= 1 - e * sm;
-        if (e * sm > best) { best = e * sm; hpWhy = s + " on " + p; }
-        if (k === 1 && !/parent/i.test(s)) { const n = 0.5 * sm; if (n > hn) { hn = n; passWhy = "Passed on " + p; } }
+        if (e * sm > best) { best = e * sm; hpWhy = "Got to " + s + " on " + p + ", a similar deal"; }
+        if (k === 1 && !/parent/i.test(s)) { const n = 0.5 * sm; if (n > hn) { hn = n; passWhy = "Passed on " + p + ", a similar deal"; } }
       }
       hp = 1 - miss;
       const act = Math.min(1, wins / 4) * (0.5 + 0.5 * Math.min(1, seen ? 5 * wins / seen : 0));
@@ -1831,18 +1842,23 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
         if (R != null && D.rev) {
           const x = R / D.rev;
           size = x < 0.7 ? 0.55 : x < 2 ? 0.85 : x <= 500 ? 1 : x <= 5000 ? 0.9 : 0.78;
-          if (r.r != null) sizeWhy = "Revenue " + fmtM(r.r) + (x >= 2 ? " (" + Math.round(x) + "x the target)" : x < 0.7 ? " (smaller than the target)" : "");
+          // what the size gap means for appetite, not the ratio itself
+          if (r.r != null) sizeWhy = x < 0.7 ? "Smaller than the target (" + fmtM(r.r) + " revenue)"
+            : x < 2 ? "Similar size (" + fmtM(r.r) + " revenue): would be a merger"
+            : x <= 150 ? fmtM(r.r) + " revenue: room for a tuck-in"
+            : x <= 1000 ? fmtM(r.r) + " revenue: a small bolt-on for it"
+            : fmtM(r.r) + " revenue: deal may be too small for it";
         } else size = 0.9;
       } else {
         const E = D.ebitda, lo = r.emin, hi = r.emax;
         if (E != null && (lo != null || hi != null)) {
-          if (lo != null && E < lo * 0.8) { size = 0.5; sizeWhy = "Below fund's EBITDA range (" + fmtM(lo) + "+)"; }
-          else if (hi != null && E > hi * 1.25) { size = 0.7; sizeWhy = "Above fund's EBITDA range"; }
-          else { size = 1.1; sizeWhy = "EBITDA range fits (" + fmtM(lo) + (hi ? "\u2013" + fmtM(hi) : "+") + ")"; }
+          if (lo != null && E < lo * 0.8) { size = 0.5; sizeWhy = "Below its " + fmtM(lo) + " EBITDA minimum"; }
+          else if (hi != null && E > hi * 1.25) { size = 0.7; sizeWhy = "Above its EBITDA range (up to " + fmtM(hi) + ")"; }
+          else { size = 1.1; sizeWhy = "Fits its " + (lo != null ? fmtM(lo) + (hi ? "\u2013" + fmtM(hi) : "+") : "up to " + fmtM(hi)) + " EBITDA range"; }
         } else if (D.rev != null && (r.rmin != null || r.rmax != null)) {
-          if (r.rmin != null && D.rev < r.rmin * 0.8) { size = 0.55; sizeWhy = "Below fund's revenue range"; }
+          if (r.rmin != null && D.rev < r.rmin * 0.8) { size = 0.55; sizeWhy = "Below its revenue minimum"; }
           else if (r.rmax != null && D.rev > r.rmax * 1.25) size = 0.75;
-          else { size = 1.05; sizeWhy = "Revenue range fits"; }
+          else { size = 1.05; sizeWhy = "Fits its revenue range"; }
         } else size = 0.9;
         if (r.c === "VC") size *= D.model === "saas" ? 0.85 : 0.45;
         if (r.c === "SF") size *= (D.ebitda || 0) <= 3 ? 1 : 0.4;
@@ -1857,7 +1873,9 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
       }
       // ---- combine: fit (strongest angle leads, the others add) x size x geography, plus history and activity
       const vals = Object.entries(th).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]);
-      if (!vals.length && hp < 0.05) continue;
+      // a buyer already in process on this mandate always stays on its list, however it scores on paper
+      const inProc = hereStage != null && stageRank(hereStage) >= 2;
+      if (!vals.length && hp < 0.05 && !inProc) continue;
       const lead = vals.length ? vals[0][1] : 0, rest = vals.slice(1).reduce((a, [, v]) => a + v, 0);
       const fit = Math.min(1, lead + (W.rest || 0.3) * rest);
       // strategics are picked on fit more than on past activity; funds re-engage across many of our deals
@@ -1866,13 +1884,16 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
       const histPts = wh * hp, actPts = wa * act;
       let score = fitPts + histPts + actPts - W.pass * hn;
       score = Math.round(Math.max(0, Math.min(0.99, score)) * 100);
-      if (score < 5) continue;
+      if (score < 5 && !inProc) continue;
+      // kept only because it's in process here: list it, but don't let it outrank real fits
+      if (inProc && !vals.length && hp < 0.05) score = Math.min(score, 4);
       if (histPts > fitPts && hp >= 0.2) vals.unshift(["hist", hp]);
       if (!vals.length) vals.push(["hist", hp]);
-      if (wins >= 2) why.push("Active buyer: engaged on " + wins + " of our deals");
-      if (hpWhy && hp >= 0.2) why.push("History: " + hpWhy);
+      if (hpWhy && hp >= 0.2) why.push(hpWhy);
+      if (wins >= 2) why.push("Took meetings on " + wins + " of our deals");
       if (passWhy) why.push(passWhy);
       if (sizeWhy) why.push(sizeWhy);
+      if (inProc && !why.length) why.push("Engaged on this mandate, though a weak fit on paper");
       const fitScore = Math.round(Math.max(0, Math.min(0.99, (lead + (W.rest || 0.3) * rest) / 1.3 * Math.min(1.05, size) * geo)) * 100);
       out.push({ r, score, fitScore, thesis: vals[0][0], theses: vals.filter(([, v]) => v >= 0.3).map(([k]) => k), why, dnc, here: hereStage, fit, hist: hp, act, wins });
     }
@@ -1965,13 +1986,14 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
     "Vista Equity",
   ];
   // short labels used everywhere; the full name shows on hover
-  const CAT_NAMES = { SB: "Strategic", PE: "PE", "PE Port": "PE-backed", Holding: "Holding co.", FO: "Family office", VC: "VC", SF: "Search fund", "(blank)": "Uncategorized" };
+  const CAT_NAMES = { SB: "Strategic", PE: "PE", "PE Port": "PE-backed", Holding: "Holding co.", FO: "Family office", VC: "VC", SF: "Search fund", "(blank)": "Not yet categorized" };
   const CAT_FULL = { SB: "Strategic buyer", PE: "Private equity", "PE Port": "PE-backed company", Holding: "Holding company", FO: "Family office", VC: "Venture capital", SF: "Search fund" };
   const catLabel = c => CAT_NAMES[c] || c;
   const CAT_DOT = { Strategic: "var(--accent)", PE: "var(--brass)", "PE-backed": "var(--good)" };
   const VIEWS = [
     ["all", "All buyers", []], ["sb", "Strategic", ["SB"]], ["pe", "Private equity", ["PE"]], ["peport", "PE-backed companies", ["PE Port"]],
-    ["hold", "Holding companies", ["Holding"]], ["fo", "Family offices", ["FO"]], ["vc", "Venture capital", ["VC"]], ["up", "Added by import", null],
+    ["hold", "Holding companies", ["Holding"]], ["fo", "Family offices", ["FO"]], ["vc", "Venture capital", ["VC"]], ["sf", "Search funds", ["SF"]],
+    ["none", "Not yet categorized", ["(blank)"]], ["up", "Added by import", null],
   ];
   const STAGES = () => BuyerEngine.STAGE_CATS;
   const EDIT_STAGES = ["Closure", "DD", "LOI", "IOI", "MM", "MC", "BC", "CIM", "NDA", "Teaser"];
@@ -1985,6 +2007,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
 
   // ---------- data: built into the page, plus imports kept in this browser (see bulk import below)
   function afterDataChange() {
+    for (const r of data) if (r.o !== "Public" && r.o !== "Private") r.o = /^public\b|listed/i.test(r.o || "") ? "Public" : "Private";
     projects = [...new Set(data.flatMap(r => Object.keys(r.pj || {})))].sort((a, b) => a.localeCompare(b));
     engine = new BuyerEngine(data, { projects });
     SPEC_LABELS = new Map(data.filter(r => r.sp).map(r => [r.sp.toLowerCase(), r.sp]));
@@ -2202,7 +2225,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
     const box = $("views"); box.innerHTML = ""; const act = activeView();
     VIEWS.forEach(([id, label, cats]) => {
       const n = cats === null ? upCountBase : cats.length ? cats.reduce((s, c) => s + (catCounts.get(c) || 0), 0) : [...catCounts.values()].reduce((a, b) => a + b, 0);
-      if (id === "up" && !n && act !== "up") return;
+      if ((id === "up" || id === "none" || id === "sf") && !n && act !== id) return;
       const b = el("button", id === act ? "on" : ""); b.type = "button"; b.setAttribute("role", "tab"); b.setAttribute("aria-selected", id === act);
       b.append(label, el("span", "n", fmtN(n)));
       if (cats && cats.length === 1 && CAT_FULL[cats[0]]) b.title = CAT_FULL[cats[0]];
@@ -2327,10 +2350,14 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
       entries.forEach(([v, n]) => list.append(optRow(key, v, key === "cats" ? catLabel(v) : v === "(blank)" ? "Not recorded" : v, n, key === "cats" ? CAT_DOT[v] : null)));
       if (!entries.length) list.append(el("div", "pop-sub", "Nothing matches that."));
     } else if (key === "more") {
-      list.append(el("div", "pop-sub", "Business model"));
-      [...facetCounts("models", "m").entries()].sort((a, b) => b[1] - a[1]).forEach(([v, n]) => list.append(optRow("models", v, v === "(blank)" ? "Not recorded" : v, n)));
+      list.append(el("div", "pop-sub", "Business model (operating companies)"));
+      const mc = facetCounts("models", "m");
+      const MODELS = [["Services", "Services"], ["SaaS", "Software / SaaS"], ["Hardware", "Hardware"], ["Non-Tech", "Non-tech"]];
+      MODELS.map(([v, l]) => [v, l, (mc.get(v) || 0) + (v === "SaaS" ? mc.get("Software") || 0 : 0)]).sort((a, b) => b[2] - a[2])
+        .forEach(([v, l, n]) => list.append(optRow("models", v, l, n)));
       list.append(el("div", "pop-sub", "Ownership"));
-      [...facetCounts("own", "o").entries()].sort((a, b) => b[1] - a[1]).forEach(([v, n]) => list.append(optRow("own", v, v === "(blank)" ? "Not recorded" : v, n)));
+      const oc = facetCounts("own", "o");
+      [["Private", "Private"], ["Public", "Public (listed)"]].forEach(([v, l]) => list.append(optRow("own", v, l, oc.get(v) || 0)));
     }
   }
   const PRESETS = {
@@ -2378,8 +2405,8 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
   function renderSummary() {
     $("count").innerHTML = ""; $("count").append(fmtN(results.length), el("small", null, results.length === 1 ? "buyer" : "buyers"));
     const mix = $("mix"); mix.innerHTML = "";
-    const c = new Map(); results.forEach(x => { const k = x.r.c ? catLabel(x.r.c) : "Uncategorized"; c.set(k, (c.get(k) || 0) + 1); });
-    [...c.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5).forEach(([k, n]) => {
+    const c = new Map(); results.forEach(x => { const k = catLabel(x.r.c || "(blank)"); c.set(k, (c.get(k) || 0) + 1); });
+    [...c.entries()].sort((a, b) => b[1] - a[1]).forEach(([k, n]) => {
       const s = el("span"); const i = el("i"); i.style.background = CAT_DOT[k] || "var(--line-2)"; s.append(i, `${k} ${fmtN(n)}`); mix.append(s);
     });
     $("pageTitle").textContent = view === "board" ? "Pipeline" : "Buyers";
@@ -3096,7 +3123,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
         const st = r.pj && r.pj[k];
         const stEl = el("span", "st" + (!st ? " open" : ""), st ? st : "Not contacted yet");
         const left = el("div"); left.append(tl); left.append(meter(mx.score));
-        const fitWhy = mx.why.filter(w => !/^(History|Active buyer|Passed)/.test(w)).slice(0, 2).join("; ");
+        const fitWhy = mx.why.filter(w => !/^(Got to|Took meetings|Passed)/.test(w)).slice(0, 2).join("; ");
         m.append(left, stEl, el("div", "s", (D.title || "") + (fitWhy ? ". " + fitWhy : "")));
         ul.append(m);
       });
@@ -3222,7 +3249,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
   const ACT_TABS = [
     ["add", "Add to the list", x => x.score >= 45 && !x.here, "Strong fits that are not on this project's list yet"],
     ["next", "Contact next", x => x.score >= 45 && x.here && BuyerEngine.stageRank(x.here) === 0, "On the list, no outreach recorded yet"],
-    ["follow", "Follow up", x => x.here && !/not interested/i.test(x.here) && FOLLOW_RX.test(x.here) && BuyerEngine.stageRank(x.here) >= 1 && BuyerEngine.stageRank(x.here) < 7, "Responded or in progress, but no call yet"],
+    ["follow", "Follow up", x => x.here && !/not interested/i.test(x.here) && FOLLOW_RX.test(x.here) && BuyerEngine.stageRank(x.here) >= 1 && BuyerEngine.stageRank(x.here) < 7, "Responded or in progress, but no meeting yet"],
   ];
   ACT_TABS.forEach(t => DEAL_TABS.push([t[0], t[1], t[2]]));
   const inTab = (x, t) => { const d = DEAL_TABS.find(a => a[0] === t); return d && d[2] ? d[2](x) : (x.thesis === t || x.theses.includes(t)); };
@@ -3241,9 +3268,82 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
     }
     renderDealSide(); runDeal(); computeGaps();
   }
-  // for each mandate: strong buyers (score 45+) not yet contacted on it, the open opportunity
+  // ---- how each mandate's outreach went, and what is normal for us (past mandates)
+  let PROC = null;
+  function procAll() {
+    if (PROC && PROC.n === data.length && PROC.e === edits.length && PROC.b === batches.length) return PROC;
+    const by = {};
+    for (const r of data) for (const [p, s] of Object.entries(r.pj || {})) {
+      const dnc = Object.values(r.pj).some(v => /dnc|blacklist/i.test(v));
+      const o = by[p] || (by[p] = { list: 0, out: 0, resp: 0, calls: 0, ioi: 0, passed: 0, invOut: 0, invCalls: 0, strOut: 0, strCalls: 0 });
+      const k = BuyerEngine.stageRank(s), inv = !!BuyerEngine.INVESTOR[r.c];
+      o.list++;
+      if (k >= 1) { o.out++; inv ? o.invOut++ : o.strOut++; }
+      if (k === 1 && /not interested|\bni\b|not a fit|drop|no longer|declin|pass/i.test(s)) o.passed++;
+      else if (k >= 2 && k < 7 && FOLLOW_RX.test(s) && !dnc && !/not interested/i.test(s)) o.resp++;
+      if (k >= 7) { o.calls++; inv ? o.invCalls++ : o.strCalls++; }
+      if (k >= 8) o.ioi++;
+    }
+    // norms: median meeting rate on past mandates with real outreach, and IOIs per meeting overall
+    const past = Object.keys(by).filter(p => DEALS[p] && !DEALS[p].live && by[p].out >= 50);
+    const med = a => { a = a.slice().sort((x, y) => x - y); return a.length ? a[a.length >> 1] : 0; };
+    const sum = f => past.reduce((n, p) => n + f(by[p]), 0);
+    const norm = {
+      call: med(past.map(p => by[p].calls / by[p].out)),
+      ioi: sum(o => o.calls) ? sum(o => o.ioi) / sum(o => o.calls) : 0,
+      n: past.length,
+    };
+    return (PROC = { n: data.length, e: edits.length, b: batches.length, by, norm });
+  }
+  const pct = x => { const v = x * 100; return (v > 0 && v < 1 ? v.toFixed(1) : Math.round(v)) + "%"; };
+  const daysOf = D => D && D.started ? Math.max(0, Math.round((Date.now() - new Date(D.started + "T00:00:00").getTime()) / 864e5)) : null;
+  const plural = (n, a, b) => fmtN(n) + " " + (n === 1 ? a : b || a + "s");
+
+  // what the numbers mean for a live mandate: a few plain sentences, each with what to do
+  function liveRead(p, S, N, act, D) {
+    const out = [], days = daysOf(D);
+    const [add, next, follow] = act;
+    // 1. list coverage
+    if (add) out.push([days != null && days < 30 ? "warn" : "info", `${plural(add, "strong fit")} ${add === 1 ? "isn't" : "aren't"} on the list yet.` + (days != null && days < 30 ? " Add them before the next outreach wave." : " Worth adding to the next wave.")]);
+    if (next) out.push(["info", `${plural(next, "strong buyer")} on the list ${next === 1 ? "hasn't" : "haven't"} been contacted. These should go first.`]);
+    // 2. response against our norm
+    if (S.out < 30) out.push(["info", S.out ? `Only ${fmtN(S.out)} contacted so far, too early to judge the response.` : "No outreach recorded yet."]);
+    else if (N.n) {
+      const r = S.calls / S.out, x = N.call ? r / N.call : 1;
+      const cmp = x >= 1.3 ? "well above" : x <= 0.7 ? "below" : "in line with";
+      out.push([x <= 0.7 ? "warn" : x >= 1.3 ? "good" : "info", `${pct(r)} of contacted buyers have taken a meeting, ${cmp} our usual ${pct(N.call)} on past mandates.` +
+        (x <= 0.7 ? " Review the teaser angle, or refresh the list with the strong fits above." : "")]);
+      // which buyer type is converting
+      if (S.invOut >= 20 && S.strOut >= 20 && S.calls >= 5) {
+        const ri = S.invCalls / S.invOut, rs = S.strCalls / S.strOut;
+        if (rs >= ri * 1.5 && rs > 0) out.push(["info", `Strategic buyers are converting better (${pct(rs)} take a meeting, against ${pct(ri)} for PE). Weight the next wave toward strategics.`]);
+        else if (ri >= rs * 1.5 && ri > 0) out.push(["info", `PE firms are converting better (${pct(ri)} take a meeting, against ${pct(rs)} for strategics). Weight the next wave toward PE.`]);
+      }
+    }
+    // 3. responses not yet turned into meetings
+    if (follow && (days == null || days >= 21)) out.push([follow > S.calls ? "warn" : "info", `${plural(follow, "buyer")} responded but ${follow === 1 ? "hasn't" : "haven't"} had a meeting. Converting these is the quickest route to more meetings.`]);
+    // 4. meetings into IOIs
+    if (S.calls >= 5) {
+      if (S.ioi) {
+        const x = N.ioi ? (S.ioi / S.calls) / N.ioi : 1, per = Math.max(1, Math.round(1 / (N.ioi || 1)));
+        const cmp = x >= 1.3 ? "better than" : x <= 0.7 ? "below" : "in line with";
+        out.push([x <= 0.7 ? "warn" : x >= 1.3 ? "good" : "info", `${plural(S.calls, "meeting")} ${S.calls === 1 ? "has" : "have"} produced ${plural(S.ioi, "IOI")}, ${cmp} our usual 1 IOI per ${per} meetings.` +
+          (x <= 0.7 ? " Press the buyers who have met management for indications." : "")]);
+      }
+      else if (days != null && days >= 90) out.push(["warn", `No IOI yet from ${plural(S.calls, "meeting")}.` + (N.ioi ? ` Past mandates averaged about 1 IOI per ${Math.max(1, Math.round(1 / N.ioi))} meetings, so it's worth pressing the engaged buyers for indications.` : "")]);
+    }
+    // a new mandate is about building the list; an established one about converting what's in motion
+    if (days != null && days >= 21) {
+      const lead = out.filter(([, t]) => !/on the list|aren't on the list|isn't on the list/.test(t)), tail = out.filter(x => !lead.includes(x));
+      return lead.concat(tail);
+    }
+    return out;
+  }
+
+  // for each mandate in the side list. Live: the next actions. Past: how far it got.
   function gapOf(k, res) {
-    return res.filter(x => x.score >= 45 && !x.dnc && (!x.here || BuyerEngine.stageRank(x.here) === 0)).length;
+    const [add, next, follow] = ACT_TABS.map(t => res.filter(x => !x.dnc && t[2](x)).length);
+    return { add, next, follow, days: daysOf(DEALS[k]) };
   }
   function ageOf(D) {
     if (!D.started) return "";
@@ -3256,7 +3356,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
   // a new mandate starts by completing its list; an older one by chasing the buyers who answered
   function liveDefaultTab(k) { const D = DEALS[k]; const days = D && D.started ? (Date.now() - new Date(D.started).getTime()) / 864e5 : 999; return days < 30 ? "add" : "follow"; }
   function computeGaps() {
-    const todo = Object.keys(DEALS).filter(k => deal.gap[k] == null);
+    const todo = Object.keys(DEALS).filter(k => deal.gap[k] == null && DEALS[k].live);
     const step = () => {
       if (view !== "deal" || !todo.length) return;
       const k = todo.shift();
@@ -3267,8 +3367,18 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
     setTimeout(step, 400);
   }
   function setGap(g, k) {
+    const D = DEALS[k] || {};
+    if (!D.live) {      // past mandate: how far it got
+      const S = projects.includes(k) && procAll().by[k];
+      g.className = "mg past";
+      g.textContent = !S ? "No outreach recorded" : S.ioi ? `${plural(S.ioi, "IOI")} from ${plural(S.calls, "meeting")}` : S.calls ? `${plural(S.calls, "meeting")}, no IOI` : `${fmtN(S.out)} contacted, no meetings`;
+      return;
+    }
     const n = deal.gap[k];
-    g.className = "mg" + (n == null ? " wait" : ""); g.textContent = n == null ? "Counting open buyers…" : n < 0 ? "Not in the deal list yet" : `${fmtN(n)} strong buyers not yet contacted`;
+    g.className = "mg" + (n == null ? " wait" : "");
+    g.textContent = n == null ? "Working out next steps…" : n < 0 ? "No buyers on its list yet"
+      : !n.add && !n.next && !n.follow ? "Nothing outstanding"
+      : "Next: " + [n.follow && (n.days == null || n.days >= 21) ? `follow up ${fmtN(n.follow)}` : "", n.add ? `add ${fmtN(n.add)}` : "", n.next ? `contact ${fmtN(n.next)}` : ""].filter(Boolean).join(", ");
   }
   function chipGroup(title, field, group, hint) {
     const box = el("div"); box.append(el("h3", null, title));
@@ -3316,7 +3426,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
         side.append(list);
       };
       group("Live mandates", keys.filter(k => DEALS[k].live).sort((a, b) => (DEALS[b].started || "").localeCompare(DEALS[a].started || "")));
-      group("Past mandates", keys.filter(k => !DEALS[k].live), "their outcomes feed the scores");
+      group("Past mandates", keys.filter(k => !DEALS[k].live), "how far each got; their outcomes feed the scores");
       return;
     }
     const back = el("button", "backlink", "All mandates"); back.type = "button";
@@ -3570,25 +3680,29 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
     fct("Seller wants", deal.D.deal);
     if (facts.children.length) main.append(facts);
     if (deal.D.live && dealProject()) {
-      const p = dealProject(), res = deal.res;
+      const p = dealProject(), res = deal.res, PA = procAll(), N = PA.norm;
       // where the process stands, from every buyer recorded on this project
-      let onList = 0, out = 0, resp = 0, calls = 0, ioi = 0, passed = 0;
-      for (const r of data) {
-        const s = r.pj && r.pj[p]; if (!s) continue; onList++;
-        const k = BuyerEngine.stageRank(s);
-        if (k >= 1) out++;
-        if (k === 1 && /not interested|\bni\b|not a fit|drop|no longer/i.test(s)) passed++;
-        else if (k >= 2 && k < 7 && FOLLOW_RX.test(s)) resp++;
-        if (k >= 7) calls++; if (k >= 8) ioi++;
-      }
+      const S = PA.by[p] || { list: 0, out: 0, resp: 0, calls: 0, ioi: 0, passed: 0, invOut: 0, invCalls: 0, strOut: 0, strCalls: 0 };
       const st = el("div", "facts live");
-      [["Started", /today/.test(ageOf(deal.D)) ? "Today" : (deal.D.startedApprox ? "about " : "") + ageOf(deal.D).replace(/^about /, "") + " ago"], ["On the list", fmtN(onList)], ["Contacted", fmtN(out)],
-        ["Responded, no call yet", fmtN(resp)], ["Calls and meetings", fmtN(calls)], ["IOI or later", fmtN(ioi)], ["Passed", fmtN(passed)]]
-        .forEach(([k, v]) => { const f = el("div"); f.append(el("span", null, k), el("b", null, v)); st.append(f); });
+      const of = (n, d) => d ? pct(n / d) : "";
+      [["Started", /today/.test(ageOf(deal.D)) ? "Today" : (deal.D.startedApprox ? "about " : "") + ageOf(deal.D).replace(/^about /, "") + " ago", ""],
+        ["On the list", fmtN(S.list), ""],
+        ["Contacted", fmtN(S.out), S.list ? of(S.out, S.list) + " of the list" : ""],
+        ["Responded, no meeting yet", fmtN(S.resp), ""],
+        ["Meetings", fmtN(S.calls), S.out >= 30 ? of(S.calls, S.out) + " of contacted (usual " + pct(N.call) + ")" : ""],
+        ["IOI or later", fmtN(S.ioi), S.calls >= 3 ? of(S.ioi, S.calls) + " of meetings" : ""],
+        ["Passed", fmtN(S.passed), S.out >= 10 ? of(S.passed, S.out) + " of contacted" : ""]]
+        .forEach(([k, v, sub]) => { const f = el("div"); f.append(el("span", null, k), el("b", null, v)); if (sub) f.append(el("small", null, sub)); st.append(f); });
       main.append(st);
+      const actN = ACT_TABS.map(t => res.filter(x => !x.dnc && t[2](x)).length);
+      const rd = liveRead(p, S, N, actN, deal.D);
+      if (rd.length) {
+        const box = el("div", "dl-read"); box.append(el("h2", null, "What this means"));
+        const ul = el("ul"); rd.forEach(([tone, t]) => ul.append(el("li", tone, t))); box.append(ul); main.append(box);
+      }
       const nx = el("div", "nextact");
       ACT_TABS.forEach(([k, l, f, d]) => {
-        const n = res.filter(x => !x.dnc && f(x)).length;
+        const n = actN[ACT_TABS.findIndex(t => t[0] === k)];
         const b = el("button", "na" + (deal.tab === k ? " on" : "")); b.type = "button";
         b.append(el("b", null, fmtN(n)), el("span", "l", l), el("span", "d", d));
         b.onclick = () => { deal.tab = k; deal.n = 150; renderDealMain(); };
@@ -3602,21 +3716,27 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
     part("Does", lab(deal.D.caps)); part("Would interest buyers in", lab(deal.D.adj)); part("Serves", lab(deal.D.verts)); part("Platforms:", lab(deal.D.eco));
     if (dna.childNodes.length) { dna.append("."); main.append(dna); }
     const p = dealProject(), res = deal.res;
-    const inv = res.filter(x => BuyerEngine.INVESTOR[x.r.c]).length;
     const strong = res.filter(x => x.score >= 45);
-    const fresh = p ? strong.filter(x => !x.dnc && (!x.here || BuyerEngine.stageRank(x.here) === 0)).length : null;
-    const sum = el("div", "dl-sum");
-    const s1 = el("span"); s1.append(el("b", null, fmtN(strong.length)), " strong buyers (score 45+)");
-    const s2 = el("span", null, `${fmtN(res.length - inv)} strategic and ${fmtN(inv)} investors scored`);
-    sum.append(s1, s2);
-    if (fresh != null) { const s3 = el("span"); s3.append(el("b", null, fmtN(fresh)), " strong buyers not yet contacted on " + p); sum.append(s3); }
-    main.append(sum);
+    if (!deal.D.live) {
+      const sInv = strong.filter(x => BuyerEngine.INVESTOR[x.r.c]).length;
+      const lines = [`${plural(strong.length, "buyer")} score as strong fits (45+) for a deal like this: ${fmtN(strong.length - sInv)} strategic, ${fmtN(sInv)} investors.`];
+      if (p) {
+        // the outcome of this mandate is left out of its own scores, so this is a fair check of the ranking
+        const met = res.filter(x => x.here && BuyerEngine.stageRank(x.here) >= 7);
+        const hit = met.filter(x => x.score >= 45).length;
+        if (met.length >= 3) lines.push(`Scored without knowing how ${p} went, ${fmtN(hit)} of the ${plural(met.length, "buyer")} that took a meeting rank as strong fits.`);
+        const never = strong.filter(x => !x.dnc && (!x.here || BuyerEngine.stageRank(x.here) === 0)).length;
+        if (never) lines.push(`${plural(never, "strong fit")} ${never === 1 ? "was" : "were"} never approached on ${p}: a ready list if a similar deal comes in.`);
+      } else lines.push("Start with Recommended. Open a buyer for the full reasoning.");
+      const sum = el("div", "dl-read past"); const ul = el("ul"); lines.forEach(t => ul.append(el("li", null, t))); sum.append(ul); main.append(sum);
+    }
     const tabs = el("div", "ctabs");
     DEAL_TABS.forEach(([k, l]) => {
       if (ACT_TABS.some(t => t[0] === k)) return;
-      const n = res.filter(x => inTab(x, k) && (k === "rec" || k === "str" || k === "inv" || x.score >= 20)).length;
+      const inT = res.filter(x => inTab(x, k)), n = inT.filter(x => x.score >= 45).length;
       if (!n && !["rec", "str", "inv"].includes(k)) return;
-      const b = el("button", "ctab" + (k === deal.tab ? " on" : ""), l + " "); b.type = "button"; b.append(el("span", "n", fmtN(n)));
+      const b = el("button", "ctab" + (k === deal.tab ? " on" : ""), l + " "); b.type = "button"; b.append(el("span", "n", fmtN(n) + " strong"));
+      b.title = `${fmtN(n)} strong fits (score 45+) among ${fmtN(inT.length)} buyers with this angle`;
       b.onclick = () => { deal.tab = k; deal.n = 150; renderDealMain(); }; tabs.append(b);
     });
     main.append(tabs);
@@ -3632,7 +3752,9 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
     const rows = dealRows();
     if (!rows.length) { main.append(el("p", "meta", "No buyers here. Loosen the profile on the left.")); return; }
     const t = el("table", "dl-t"); const th = el("thead"); const hr = el("tr");
-    ["#", "Buyer", "Type", "Score", "Angle", "Why", "Size", p ? "On " + p : "Status"].forEach((h, i) => { const c = el("th", i === 0 || i === 3 ? "n" : null, h); hr.append(c); });
+    ["#", "Buyer", "Type", "Score", "Angle", "Why", "Size", p ? "On " + p : "Status"].forEach((h, i) => { const c = el("th", i === 0 || i === 3 ? "n" : null, h);
+      if (i === 3) c.title = "How likely the buyer is to engage, from fit, our history with similar deals and overall activity. 45+ is a strong fit.";
+      hr.append(c); });
     th.append(hr); t.append(th);
     const tb = el("tbody");
     rows.slice(0, deal.n).forEach((x, i) => {
@@ -3644,8 +3766,8 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
       const sc = el("td", "n"); sc.append(meter(deal.sort === "fit" ? x.fitScore : x.score, `Likely to engage ${x.score}; fit ${x.fitScore}`));
       const why = el("td", "dl-why"); why.textContent = x.why.join("; ");
       const inv = BuyerEngine.INVESTOR[r.c];
-      const size = el("td", "n", inv ? (r.emin != null || r.emax != null ? "EBITDA " + (r.emin != null ? BuyerEngine.fmtM(r.emin) : "") + (r.emax ? "–" + BuyerEngine.fmtM(r.emax) : "+")
-        : r.rmin != null || r.rmax != null ? "Rev. " + (r.rmin != null ? BuyerEngine.fmtM(r.rmin) : "") + (r.rmax ? "–" + BuyerEngine.fmtM(r.rmax) : "+") : "")
+      const size = el("td", "n", inv ? (r.emin != null || r.emax != null ? "EBITDA " + (r.emin != null ? BuyerEngine.fmtM(r.emin) + (r.emax ? "–" + BuyerEngine.fmtM(r.emax) : "+") : "up to " + BuyerEngine.fmtM(r.emax))
+        : r.rmin != null || r.rmax != null ? "Rev. " + (r.rmin != null ? BuyerEngine.fmtM(r.rmin) + (r.rmax ? "–" + BuyerEngine.fmtM(r.rmax) : "+") : "up to " + BuyerEngine.fmtM(r.rmax)) : "")
         : r.r != null ? BuyerEngine.fmtM(r.r) + " rev." : r.e != null ? fmtN(r.e) + " staff" : "");
       tr.append(el("td", "n", String(i + 1)), nm, el("td", null, catLabel(r.c || "(blank)")), sc, el("td", "dl-ang", BuyerEngine.THESES[x.thesis] || ""), why, size, statusCell(x, p));
       tb.append(tr);
