@@ -530,7 +530,7 @@ body .head { display: none; }
 .simlist button { border: 1px solid var(--line-2); background: var(--surface); border-radius: 6px; padding: 5px 9px; font-size: 13px; text-align: left; }
 .simlist button:hover { border-color: var(--accent-line); background: var(--accent-soft); }
 .simlist button small { display: block; color: var(--muted); font-size: 11.5px; }
-.hist .h.more { display: none; } .hist.all .h.more { display: flex; }
+.hist .h.more { display: none; } .hist.all .h.more { display: grid; }
 .showall { margin-top: 6px; }
 
 /* Mandates screen */
@@ -728,6 +728,12 @@ dialog.up { border-radius: 6px; }
 .dl-read li.warn::before { background: #c27a12; } .dl-read li.good::before { background: #2f7d4f; } .dl-read li.info::before { background: var(--accent); }
 .dl-read.past { border-left-color: var(--line); }
 .mand .mg.past { color: var(--muted); }
+
+/* ---------- buyer responses in deal history */
+.hist .hr { display: flex; align-items: center; justify-content: flex-end; gap: 6px; min-width: 0; }
+.rtag { font-size: 12px; font-weight: 600; letter-spacing: .01em; white-space: nowrap; width: 40px; flex: none; text-align: left; }
+.rtag.r-INT { color: #1f7a45; } .rtag.r-NI { color: #6b7280; } .rtag.r-WFR { color: #0284c7; } .rtag.r-DNC { color: #c62828; }
+@media (prefers-color-scheme: dark) { .rtag.r-INT { color: #4ade80; } .rtag.r-WFR { color: #38bdf8; } .rtag.r-DNC { color: #f87171; } .rtag.r-NI { color: #9ca3af; } }
 /* ---------- sign-in gate (secure build) */
 body.gated > :not(.gate):not(script):not(dialog) { display: none !important; }
 .gate { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; padding: 24px;
@@ -1986,13 +1992,14 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
     "Vista Equity",
   ];
   // short labels used everywhere; the full name shows on hover
-  const CAT_NAMES = { SB: "Strategic", PE: "PE", "PE Port": "PE-backed", Holding: "Holding co.", FO: "Family office", VC: "VC", SF: "Search fund", "(blank)": "Not yet categorized" };
+  // the team's own category codes everywhere; the full name shows on hover
+  const CAT_NAMES = { SB: "SB", PE: "PE", "PE Port": "PE Port", Holding: "Holding", FO: "FO", VC: "VC", SF: "SF", "(blank)": "Not yet categorized" };
   const CAT_FULL = { SB: "Strategic buyer", PE: "Private equity", "PE Port": "PE-backed company", Holding: "Holding company", FO: "Family office", VC: "Venture capital", SF: "Search fund" };
   const catLabel = c => CAT_NAMES[c] || c;
-  const CAT_DOT = { Strategic: "var(--accent)", PE: "var(--brass)", "PE-backed": "var(--good)" };
+  const CAT_DOT = { SB: "var(--accent)", PE: "var(--brass)", "PE Port": "var(--good)" };
   const VIEWS = [
-    ["all", "All buyers", []], ["sb", "Strategic", ["SB"]], ["pe", "Private equity", ["PE"]], ["peport", "PE-backed companies", ["PE Port"]],
-    ["hold", "Holding companies", ["Holding"]], ["fo", "Family offices", ["FO"]], ["vc", "Venture capital", ["VC"]], ["sf", "Search funds", ["SF"]],
+    ["all", "All buyers", []], ["sb", "SB", ["SB"]], ["pe", "PE", ["PE"]], ["peport", "PE Port", ["PE Port"]],
+    ["hold", "Holding", ["Holding"]], ["fo", "FO", ["FO"]], ["vc", "VC", ["VC"]], ["sf", "SF", ["SF"]],
     ["none", "Not yet categorized", ["(blank)"]], ["up", "Added by import", null],
   ];
   const STAGES = () => BuyerEngine.STAGE_CATS;
@@ -2347,7 +2354,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
       let entries = [...facetCounts(key, field).entries()].sort((a, b) => (panel[key].has(b[0]) - panel[key].has(a[0])) || b[1] - a[1]);
       if (filt) entries = entries.filter(([v]) => v.toLowerCase().includes(filt));
       else if (key === "countries") entries = entries.slice(0, 40);
-      entries.forEach(([v, n]) => list.append(optRow(key, v, key === "cats" ? catLabel(v) : v === "(blank)" ? "Not recorded" : v, n, key === "cats" ? CAT_DOT[v] : null)));
+      entries.forEach(([v, n]) => list.append(optRow(key, v, key === "cats" ? catLabel(v) + (CAT_FULL[v] ? " (" + CAT_FULL[v] + ")" : "") : v === "(blank)" ? "Not recorded" : v, n, key === "cats" ? CAT_DOT[v] : null)));
       if (!entries.length) list.append(el("div", "pop-sub", "Nothing matches that."));
     } else if (key === "more") {
       list.append(el("div", "pop-sub", "Business model (operating companies)"));
@@ -2406,8 +2413,9 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
     $("count").innerHTML = ""; $("count").append(fmtN(results.length), el("small", null, results.length === 1 ? "buyer" : "buyers"));
     const mix = $("mix"); mix.innerHTML = "";
     const c = new Map(); results.forEach(x => { const k = catLabel(x.r.c || "(blank)"); c.set(k, (c.get(k) || 0) + 1); });
-    [...c.entries()].sort((a, b) => b[1] - a[1]).forEach(([k, n]) => {
-      const s = el("span"); const i = el("i"); i.style.background = CAT_DOT[k] || "var(--line-2)"; s.append(i, `${k} ${fmtN(n)}`); mix.append(s);
+    const ORDER = ["SB", "PE", "PE Port", "Holding", "FO", "VC", "SF", "Not yet categorized"];   // same order as the tabs
+    [...c.entries()].sort((a, b) => (ORDER.indexOf(a[0]) + 1 || 99) - (ORDER.indexOf(b[0]) + 1 || 99)).forEach(([k, n]) => {
+      const s = el("span"); const i = el("i"); i.style.background = CAT_DOT[k] || "var(--line-2)"; s.append(i, `${k} ${fmtN(n)}`); const full = Object.keys(CAT_NAMES).find(c => CAT_NAMES[c] === k); if (CAT_FULL[full]) s.title = CAT_FULL[full]; mix.append(s);
     });
     $("pageTitle").textContent = view === "board" ? "Pipeline" : "Buyers";
   }
@@ -2451,6 +2459,16 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
     let h = 0; for (const ch of r.n) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
     const a = el("span", "av" + (lg ? " lg" : ""), initials(r.n)); a.style.setProperty("--h", [190, 160, 32, 205, 140, 12, 260, 75][h % 8]); a.setAttribute("aria-hidden", "true"); return a;
   }
+  // the buyer's response on a project, from the master sheets' response status
+  const RESP = { INT: "Interested", NI: "Not interested", WFR: "Waiting for response", DNC: "Do not contact" };
+  function respOf(r, p) {
+    const c = r.rs && r.rs[p], st = (r.pj && r.pj[p]) || "";
+    if (!c) return null;
+    // no tag when the stage already says the same thing
+    if ((c === "NI" && /not interest|\bni\b/i.test(st)) || (c === "DNC" && /dnc|blacklist/i.test(st)) || (c === "INT" && /^interested$/i.test(st.trim())) || (c === "WFR" && /^waiting/i.test(st.trim()))) return null;
+    return c;
+  }
+  function respTag(c) { const t = el("span", "rtag r-" + c, "(" + c + ")"); t.title = RESP[c]; return t; }
   function catPill(c) { const p = el("span", "pill c-" + c.replace(/\s/g, ""), catLabel(c)); if (CAT_FULL[c]) p.title = CAT_FULL[c]; return p; }
   const loc = r => [r.ci, r.st, r.co].map(v => v && String(v).replace(/[,\s]+$/, "")).filter(Boolean).join(", ");
   function stagePill(s) {
@@ -3145,7 +3163,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
         if (kids.length > 40) s.append(el("p", "meta", `and ${kids.length - 40} more`));
       }
     }
-    // 5. deal history: furthest stages first, the rest behind "Show all"
+    // 5. deal history: furthest stages first, the rest behind "Show all"; each with the buyer's response
     const pj = Object.entries(r.pj || {}).sort((a, b) => stageKey(b[1]) - stageKey(a[1]) || a[0].localeCompare(b[0]));
     const s1 = sec("Deal history", pj.length ? `${pj.length} project${pj.length > 1 ? "s" : ""}` : "");
     if (pj.length) {
@@ -3155,7 +3173,9 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
         left.append(el("span", null, p));
         const last = [...edits].reverse().find(ed => ed.k === keyOf(r) && ed.p === p);
         if (last) left.append(el("div", "dm", `Changed${last.from ? " from " + last.from : ""} on ${new Date(last.at).toLocaleDateString("en-US", { month: "short", day: "numeric" })}`));
-        row.append(left, stageEditor(r, p)); h.append(row);
+        const right = el("div", "hr"); right.append(stageEditor(r, p));
+        const rc = respOf(r, p); right.append(rc ? respTag(rc) : el("span", "rtag"));   // empty slot keeps the stages lined up
+        row.append(left, right); h.append(row);
       });
       s1.append(h);
       if (pj.length > 6) {
