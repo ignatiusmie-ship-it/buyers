@@ -733,6 +733,15 @@ dialog.up { border-radius: 6px; }
 .hist .hr { display: flex; align-items: center; justify-content: flex-end; gap: 6px; min-width: 0; }
 .rtag { font-size: 12px; font-weight: 600; letter-spacing: .01em; white-space: nowrap; width: 40px; flex: none; text-align: left; }
 .rtag.r-INT { color: #1f7a45; } .rtag.r-NI { color: #6b7280; } .rtag.r-WFR { color: #0284c7; } .rtag.r-DNC { color: #c62828; }
+.rtag.has-tip { position: relative; cursor: help; text-decoration: underline dotted; text-underline-offset: 3px; }
+.rtag.has-tip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 2px; }
+.rtip { display: none; position: absolute; right: 0; top: calc(100% + 6px); z-index: 40; width: 320px; max-width: 70vw; padding: 10px 12px;
+  background: var(--ink, #14202f); color: #fff; border-radius: 6px; box-shadow: 0 10px 28px rgba(0,0,0,.25);
+  font-size: 12.5px; font-weight: 400; line-height: 1.45; white-space: normal; text-align: left; text-decoration: none; letter-spacing: 0; }
+.rtip b { display: block; font-weight: 600; margin-bottom: 4px; color: #fff; }
+.rtip span { display: block; color: #e6ebf2; }
+.rtag.has-tip:hover .rtip, .rtag.has-tip:focus .rtip { display: block; }
+@media (prefers-color-scheme: dark) { .rtip { background: #e9eef5; color: #14202f; } .rtip b { color: #14202f; } .rtip span { color: #2b3a4d; } }
 @media (prefers-color-scheme: dark) { .rtag.r-INT { color: #4ade80; } .rtag.r-WFR { color: #38bdf8; } .rtag.r-DNC { color: #f87171; } .rtag.r-NI { color: #9ca3af; } }
 /* ---------- sign-in gate (secure build) */
 body.gated > :not(.gate):not(script):not(dialog) { display: none !important; }
@@ -2464,11 +2473,22 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
   function respOf(r, p) {
     const c = r.rs && r.rs[p], st = (r.pj && r.pj[p]) || "";
     if (!c) return null;
+    if (r.rt && r.rt[p] && r.rt[p][0]) return c;            // the buyer's words are worth a hover, even when the stage says the same
     // no tag when the stage already says the same thing
     if ((c === "NI" && /not interest|\bni\b/i.test(st)) || (c === "DNC" && /dnc|blacklist/i.test(st)) || (c === "INT" && /^interested$/i.test(st.trim())) || (c === "WFR" && /^waiting/i.test(st.trim()))) return null;
     return c;
   }
-  function respTag(c) { const t = el("span", "rtag r-" + c, "(" + c + ")"); t.title = RESP[c]; return t; }
+  function respTag(c, rt) {
+    const t = el("span", "rtag r-" + c, "(" + c + ")");
+    const [txt, dt] = rt || ["", ""];
+    if (!txt && !dt) { t.title = RESP[c]; return t; }
+    // hover or focus shows what the buyer wrote, from the master sheet's Response column
+    t.tabIndex = 0; t.classList.add("has-tip"); t.setAttribute("aria-label", RESP[c] + (dt ? ", " + dt : "") + (txt ? ": " + txt : ""));
+    const tip = el("span", "rtip"); tip.setAttribute("role", "tooltip");
+    tip.append(el("b", null, RESP[c] + (dt ? ", " + dt : "")));
+    if (txt) tip.append(el("span", null, "“" + txt + "”"));
+    t.append(tip); return t;
+  }
   function catPill(c) { const p = el("span", "pill c-" + c.replace(/\s/g, ""), catLabel(c)); if (CAT_FULL[c]) p.title = CAT_FULL[c]; return p; }
   const loc = r => [r.ci, r.st, r.co].map(v => v && String(v).replace(/[,\s]+$/, "")).filter(Boolean).join(", ");
   function stagePill(s) {
@@ -3174,7 +3194,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
         const last = [...edits].reverse().find(ed => ed.k === keyOf(r) && ed.p === p);
         if (last) left.append(el("div", "dm", `Changed${last.from ? " from " + last.from : ""} on ${new Date(last.at).toLocaleDateString("en-US", { month: "short", day: "numeric" })}`));
         const right = el("div", "hr"); right.append(stageEditor(r, p));
-        const rc = respOf(r, p); right.append(rc ? respTag(rc) : el("span", "rtag"));   // empty slot keeps the stages lined up
+        const rc = respOf(r, p); right.append(rc ? respTag(rc, r.rt && r.rt[p]) : el("span", "rtag"));   // empty slot keeps the stages lined up
         row.append(left, right); h.append(row);
       });
       s1.append(h);
