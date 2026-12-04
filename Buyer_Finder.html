@@ -746,6 +746,19 @@ dialog.up { border-radius: 6px; }
 .rtag.has-tip:hover .rtip, .rtag.has-tip:focus .rtip { display: block; }
 @media (prefers-color-scheme: dark) { .rtip { background: #e9eef5; color: #14202f; } .rtip b { color: #14202f; } .rtip span { color: #2b3a4d; } }
 @media (prefers-color-scheme: dark) { .rtag.r-INT { color: #4ade80; } .rtag.r-WFR { color: #38bdf8; } .rtag.r-DNC { color: #f87171; } .rtag.r-NI { color: #9ca3af; } }
+
+/* ---------- sector lens: software vs services, and the buyers that only mention the sector */
+.lens { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin: 2px 0 10px; }
+.lens[hidden] { display: none; }
+.lens-seg { display: inline-flex; border: 1px solid var(--line-2); border-radius: 8px; overflow: hidden; background: var(--surface); }
+.lens-seg button { border: 0; background: none; padding: 6px 12px; font: inherit; font-size: 13px; color: var(--ink); cursor: pointer; }
+.lens-seg button + button { border-left: 1px solid var(--line-2); }
+.lens-seg button .n { color: var(--muted); margin-left: 2px; }
+.lens-seg button.on { background: var(--navy, #0e1b2e); color: #fff; }
+.lens-seg button.on .n { color: #c9d4e3; }
+.lens-seg button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.lens-note { font-size: 13px; color: var(--muted); }
+.lens-note .linkbtn { border: 0; background: none; padding: 0; color: var(--accent); font: inherit; font-weight: 600; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
 /* ---------- sign-in gate (secure build) */
 body.gated > :not(.gate):not(script):not(dialog) { display: none !important; }
 .gate { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; padding: 24px;
@@ -829,6 +842,7 @@ body.gated > :not(.gate):not(script):not(dialog) { display: none !important; }
 
       <div class="views" id="views" role="tablist" aria-label="Saved views"></div>
       <div class="interp" id="interp"></div>
+      <div class="lens" id="lens" hidden></div>
       <div class="fbar" id="fbar"></div>
 
       <section class="pipe" aria-label="Deal pipeline">
@@ -842,7 +856,7 @@ body.gated > :not(.gate):not(script):not(dialog) { display: none !important; }
         <div class="right">
           <label for="sort" class="meta">Sort</label>
           <select id="sort" class="sel">
-            <option value="stage" selected>Furthest stage</option><option value="rel">Best match</option><option value="name">Name A–Z</option>
+            <option value="stage" selected>Furthest stage</option><option value="fit">Best fit for this search</option><option value="rel">Best match</option><option value="name">Name A–Z</option>
             <option value="rev">Revenue, high to low</option><option value="emp">Employees, high to low</option><option value="proj">Most projects</option>
           </select>
 <button class="btn sm" type="button" id="export"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M8 2.5v8M5 7.5l3 3 3-3M2.5 10v2.5a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1V10"/></svg>Export results</button>
@@ -1536,6 +1550,10 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
     panel = panel || {};
     const res = [];
     const words = P.words;
+    // what a sector search hides or splits, for the page to report
+    const stats = this.lastStats = { weak: 0, prod: 0, svc: 0, other: 0 };
+    const dealTags = this.dealTags || {};
+    const byName = this._byName || (this._byName = new Map(this.data.map(x => [x.n, x])));
     const wordRxs = words.map(w => new RegExp("(^|[^a-z0-9])" + esc(w)));
     const exactWord = words.map(() => false);
     const bits = n => { let c = 0; while (n) { c += n & 1; n >>= 1; } return c; };
@@ -1581,7 +1599,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
       if (panel.empMax != null && !(r.e != null && r.e <= panel.empMax)) continue;
 
       // relevance
-      let score = 1, why = [], tier = 0;
+      let score = 1, why = [], tier = 0, ev = 0, evWhy = "", evTag = null, acqIn = false, secRank = 0, secWhy = "", kind = null;
       r._hits = 0;
       if (P.topics.length) {
         let t = 0;
@@ -1615,6 +1633,49 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
         if (!t && P.words.length && P.words.some(w => r._name === w || r._name.startsWith(w + " "))) { t = 1; tier = 3; }
         if (!t) continue;
         score += t;
+        // ---- how strong the evidence is that this buyer is really in the sector: 3 core, 2 a real practice, 1 a mention
+        const inv = !!INVESTOR[r.c];
+        for (const tp of P.topics) {
+          const label = tp.label || CAP_LABEL[tp.tags[0]] || "this sector";
+          const lvl = (n, w) => { if (n > ev) { ev = n; evWhy = w; evTag = tp.tags[0]; } };
+          // investors: a specialist, or one that already owns companies in the sector (an add-on route), beats a generalist
+          const nSect = String(r.ind || "").split(";").filter(x => x.trim()).length;
+          if (topicSpecs.get(r.sp) === tp) inv ? (nSect <= 2 ? lvl(3, `${label} specialist`) : lvl(2, `${label} is one of its ${nSect} stated sectors`)) : lvl(3, `${label} is its core business`);
+          for (const id of tp.tags) {
+            const src = r._caps.get(id); if (!src) continue;
+            const lab = CAP_LABEL[id];
+            // companies it owns in the sector: a pure player there is a platform for an add-on; a firm with a practice is weaker
+            const own = (r.pf && r.pf[id]) || [];
+            const pure = own.filter(n => { const k = byName.get(n); return k && (topicSpecs.get(k.sp) === tp || /p/.test(k._caps.get(id) || "")); });
+            const list = a => a.slice(0, 2).join(", ") + (a.length > 2 ? " +" + (a.length - 2) : "");
+            if (src.includes("o") && pure.length) { inv ? lvl(3, `Owns ${list(pure)} (${lab}): an add-on route`) : lvl(3, `Has bought in ${lab}: owns ${list(pure)}`); acqIn = true; }
+            else if (src.includes("o") && own.length) lvl(2, `Owns ${list(own)}, which ${own.length > 1 ? "have" : "has"} a ${lab} practice`);
+            else if (src.includes("p")) inv ? (nSect <= 2 ? lvl(3, `${lab} specialist`) : lvl(2, `${lab} is one of its ${nSect} stated sectors`)) : lvl(3, `${lab} is its core business`);
+            else if (src.includes("k")) lvl(2, inv ? `Invests in ${lab} (analyst review)` : `${lab} practice (analyst review)`);
+            else if (src.includes("m")) lvl(2, `${lab} is a main line of business (website)`);
+            else if (src.includes("n")) lvl(1, `${lab} in its name`);            // "Cyber" in a name is often an IT or staffing firm
+            else if (inv && /[wsf]/.test(src)) lvl(src.includes("f") && !/[ws]/.test(src) ? 1 : 2, src.includes("f") && !/[ws]/.test(src) ? `Some ${lab} companies in its portfolio` : `Invests in ${lab} (stated focus)`);
+            else if (src.includes("w")) lvl(1, `Mentions ${lab} on its website`);
+            else lvl(1, `Linked to ${lab}`);
+          }
+          if ((r.c === "PE" || r.c === "Holding") && tp.textN.some(([, k]) => r._secind.includes(k))) lvl(2, `Invests in ${label} (stated focus)`);
+          if (tp.textN.some(([, k]) => (" " + r._name + " ").includes(" " + k))) lvl(1, `${label} in its name`);
+          if (relSpecs.get(r.sp) === tp) lvl(1, `Related business: ${r.sp}`);
+          if (tp.models && tp.models.includes(r.m)) lvl(1, `Business model: ${r.m}`);
+          // our own history in this sector: deals whose target is in it
+          for (const [pj, st] of Object.entries(r.pj || {})) {
+            const tg = dealTags[pj]; if (!tg || !tp.tags.some(id => tg.has(id))) continue;
+            const k = stageRank(st);
+            // a teaser alone shows nothing; an NDA or more shows real interest in the sector
+            if (k > secRank) { secRank = k; secWhy = k >= 7 ? `Met us on ${pj}, a ${label} deal` : k >= 3 ? `Reached ${st} on ${pj}, a ${label} deal` : k === 1 ? `Passed on ${pj}, a ${label} deal` : ""; }
+          }
+        }
+        if (!ev) ev = 1;
+        // a sector search shows real players; buyers that only mention it wait behind "show them"
+        if (panel.weak === false && ev < 2) { stats.weak++; continue; }
+        kind = inv ? "inv" : ["SaaS", "Software", "Hardware"].includes(r.m) || r.sg === "Product" ? "prod" : r.m === "Services" || /service/i.test(r.sg || "") ? "svc" : "other";
+        stats[kind === "inv" ? "other" : kind]++;
+        if (panel.kind && kind !== panel.kind) continue;
       }
       if (words.length) {
         let hits = 0, s = 0, fz = 0;
@@ -1647,13 +1708,15 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
       // fit for the sector searched: how central the sector is to the buyer, how far it went on past deals, and data health
       let fit = null;
       if (P.topics.length) {
-        const capPts = tier === 3 ? (why[0] === r.sp ? 60 : 47) : tier === 2 ? 32 : 18;
-        const deal = Math.min(25, r._best * 2.4) + Math.min(5, (r._pc || 0) * 0.5);
-        const rich = (r.r || r.e ? 4 : 0) + (r.co ? 2 : 0) + (r.cp ? 4 : 0);
+        const base = { 3: 70, 2: 52, 1: 24 }[ev] || 12;
+        const sec = secRank >= 3 ? Math.min(15, secRank * 1.5) : secRank === 1 ? -5 : 0;
         const bad = (r.qc || []).some(q => q[0] === "web" || q[0] === "acq") ? 20 : (r.qc || []).some(q => q[0] === "dup") ? 5 : 0;
-        fit = Math.max(1, Math.min(99, Math.round(capPts + deal + rich - bad)));
+        fit = Math.max(1, Math.min(99, Math.round(base + (acqIn ? 10 : 0) + sec + (r.r || r.e ? 3 : 0) - bad)));
+        // the reasons, strongest first, in place of the generic ones
+        const keep = why.filter(w => /^(Parent:|Target |[A-Z][a-z]+: )/.test(w) && !/^(Related|Model|Name):/.test(w));
+        why = [evWhy, secWhy, ...keep].filter(Boolean);
       }
-      res.push({ r, score, why, tier, fit });
+      res.push({ r, score, why, tier, fit, ev, kind, sec: secRank });
     }
     // a near-spelling only counts when nothing matches the word as typed ("valsoft" must not bring "calsoft")
     if (words.length && !P.topics.length && exactWord.some(Boolean)) {
@@ -2020,7 +2083,10 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
 
   let engine = null, data = [], parsed = null, results = [], shown = 0, sample = null, downloads = null, projects = [];
   const panel = { cats: new Set(), specs: new Set(), countries: new Set(), models: new Set(), own: new Set(), projects: new Set(), stages: new Set(),
-    revMin: null, revMax: null, empMin: null, empMax: null, related: true, also: true, uploaded: false };
+    revMin: null, revMax: null, empMin: null, empMax: null, related: true, also: true, uploaded: false,
+    weak: false,   // sector searches: buyers that only mention the sector stay hidden until asked for
+    kind: null };  // sector searches: "prod" software and products, "svc" services
+  let autoSort = true, lensStats = null;
   let focusProjects = [], removed = new Set(), view = "table", popKey = null, stageCounts = new Map(), catCounts = new Map(), upCountBase = 0;
   const selected = new Set();
 
@@ -2029,6 +2095,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
     for (const r of data) if (r.o !== "Public" && r.o !== "Private") r.o = /^public\b|listed/i.test(r.o || "") ? "Public" : "Private";
     projects = [...new Set(data.flatMap(r => Object.keys(r.pj || {})))].sort((a, b) => a.localeCompare(b));
     engine = new BuyerEngine(data, { projects });
+    setDealTags();
     SPEC_LABELS = new Map(data.filter(r => r.sp).map(r => [r.sp.toLowerCase(), r.sp]));
     for (const p of [...panel.projects]) if (!projects.includes(p)) panel.projects.delete(p);
     const nUp = data.filter(r => r.u).length;
@@ -2082,6 +2149,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
     if (!engine) return;
     const q = $("q").value.trim();
     removed = new Set();
+    autoSort = true; panel.weak = false; panel.kind = null;
     if (!fromClaude) { parsed = engine.parse(q); $("aiNote") && $("aiNote").remove(); }
     refresh();
   }
@@ -2099,7 +2167,8 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
     return P;
   }
   function panelState(skip) {
-    const p = { related: panel.related, also: panel.also, revMin: panel.revMin, revMax: panel.revMax, empMin: panel.empMin, empMax: panel.empMax };
+    const p = { related: panel.related, also: panel.also, revMin: panel.revMin, revMax: panel.revMax, empMin: panel.empMin, empMax: panel.empMax,
+      weak: panel.weak, kind: skip === "kind" ? null : panel.kind };
     ["cats", "specs", "countries", "models", "own", "projects", "stages"].forEach(k => { p[k] = k === skip ? new Set() : panel[k]; });
     // a project named in the search box narrows the stage filter the same way a ticked project does
     if (skip !== "projects" && !panel.projects.size && focusProjects.length) p.projects = new Set(focusProjects);
@@ -2111,11 +2180,15 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
     const P = effectiveParse();
     focusProjects = panel.projects.size ? [...panel.projects] : P.projects.slice();
     results = doSearch(P, panelState());
+    lensStats = P.topics.length ? Object.assign({}, engine.lastStats) : null;
+    // a sector search ranks by fit to the sector; working a project ranks by how far each buyer got
+    if (autoSort) $("sort").value = P.topics.length && !focusProjects.length && !panel.stages.size ? "fit" : "stage";
     laneLimit = {};
     if (selected.size) { const inRes = new Set(results.map(x => x.r)); for (const r of [...selected]) if (!inRes.has(r)) selected.delete(r); }
     computeCounts(P);
     sortResults();
     renderInterp(P);
+    renderLens(P);
     renderViews();
     renderFilterBar();
     renderPipe();
@@ -2176,6 +2249,8 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
       emp: (a, b) => (b.r.e ?? -1) - (a.r.e ?? -1),
       proj: (a, b) => b.r._pc - a.r._pc || b.r._best - a.r._best,
       stage: (a, b) => focusRank(b.r) - focusRank(a.r) || b.score - a.score || b.r._pc - a.r._pc,
+      // strength of evidence first (core, a real practice, a mention), then fit, then size
+      fit: (a, b) => (b.ev || 0) - (a.ev || 0) || (b.fit || 0) - (a.fit || 0) || (b.r.r || 0) - (a.r.r || 0),
     }[k];
     if (by) results.sort(by); else results.sort((a, b) => b.score - a.score || (b.r.r || 0) - (a.r.r || 0));
     document.querySelectorAll(".rec th[data-sort]").forEach(th => th.classList.toggle("sorted", th.dataset.sort === k));
@@ -2212,6 +2287,29 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
   });
 
   // ---------- what the search understood
+  function renderLens(P) {
+    const box = $("lens"); if (!box) return;
+    box.innerHTML = ""; box.hidden = !lensStats;
+    if (!lensStats) return;
+    const sector = P.topics.map(t => t.label).join(" / ").toLowerCase() || "this sector";
+    const seg = el("div", "lens-seg"); seg.setAttribute("role", "group"); seg.setAttribute("aria-label", "Software or services");
+    const all = lensStats.prod + lensStats.svc + lensStats.other;
+    [[null, "All", all], ["prod", "Software & products", lensStats.prod], ["svc", "Services", lensStats.svc]].forEach(([k, l, n]) => {
+      const b = el("button", panel.kind === k ? "on" : null); b.type = "button"; b.setAttribute("aria-pressed", panel.kind === k);
+      b.append(l + " ", el("span", "n", fmtN(n)));
+      b.onclick = () => { panel.kind = k; refresh(); };
+      seg.append(b);
+    });
+    if (lensStats.prod + lensStats.svc || panel.kind) box.append(seg);    // an all-investor search has nothing to split
+    if (lensStats.weak || panel.weak) {
+      const note = el("span", "lens-note");
+      if (!panel.weak) note.append(`${fmtN(lensStats.weak)} more only mention ${sector} on their website or in their name. `);
+      else note.append(`Including buyers that only mention ${sector}. `);
+      const b = el("button", "linkbtn", panel.weak ? "Hide them" : "Show them"); b.type = "button";
+      b.onclick = () => { panel.weak = !panel.weak; refresh(); };
+      note.append(b); box.append(note);
+    }
+  }
   function renderInterp(P) {
     const box = $("interp"); box.innerHTML = "";
     const chips = engine.describe(parsed || P).filter(c => !removed.has(chipKey(c)));
@@ -2942,13 +3040,14 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
     if (qc.length) { const t = el("span", "tag-chk", qc.some(q => q[0] === "acq") ? "Acquired?" : qc.some(q => q[0] === "web") ? "Site down" : "Check"); t.title = qc.map(q => q[1]).join("\n"); nm.append(t); }
     txt.append(nm, one("dm", r.d || "")); who.append(txt); c1.append(who);
     const c2 = el("td"); if (r.c) c2.append(catPill(r.c));
-    if (x.fit != null) c2.append(meter(x.fit, "How well this buyer fits what you searched: its main business counts most, then secondary lines and portfolio, then how far it went on our past deals"));
+    if (x.fit != null) c2.append(meter(x.fit, "Fit for this search. Core business in the sector counts most, then a real practice (analyst review, a main line of business, companies it owns in the sector), then a website mention. Owning companies in the sector and engaging with us on deals in the sector add to it. Our general deal history doesn't count here: see Deal activity."));
     const c3 = el("td");
     // investors: show what they invest in (their industry focus) rather than a single specialization
     const spec = BuyerEngine.INVESTOR[r.c] && r.ind ? r.ind.split(";").slice(0, 2).map(x => x.trim()).join(", ") : r.sp || (r.ind ? r.ind.split(";")[0] : "");
     c3.append(one("", spec, [spec, r.m && r.m !== "Private Equity" ? r.m : ""].filter(Boolean).join(" · ")));
     const also = alsoLabels(r);
-    const w = x.why.filter((v, i, a) => a.indexOf(v) === i && v !== r.sp).slice(0, 2).map(cleanWhy).join("; ");
+    // the line above already says what it does, so "X is its core business" would only repeat it
+    const w = x.why.filter((v, i, a) => a.indexOf(v) === i && v !== r.sp && !(r.sp && v === r.sp + " is its core business")).slice(0, 2).map(cleanWhy).join("; ");
     if (w) c3.append(one("why" + (x.tier === 1 ? " rel" : ""), w));
     else if (also.length) { const inv = BuyerEngine.INVESTOR[r.c]; c3.append(one("dm also", (inv ? "Invests in " : "Also ") + also.slice(0, 3).join(", ") + (also.length > 3 ? " +" + (also.length - 3) : ""), (inv ? "Invests in: " : "Also does: ") + also.join(", "))); }
     else if (r.m && r.m !== "Private Equity") c3.append(one("dm", r.m));
@@ -2978,7 +3077,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
   document.querySelectorAll(".rec th[data-sort] button").forEach(b => b.onclick = () => {
     const k = b.parentElement.dataset.sort; $("sort").value = $("sort").value === k ? "stage" : k; sortResults(); renderRecords();
   });
-  $("sort").onchange = () => { sortResults(); renderRecords(); };
+  $("sort").onchange = () => { autoSort = false; sortResults(); renderRecords(); };
 
   // selection + bulk actions
   function syncSelection() {
@@ -3272,9 +3371,21 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
   let BUILTIN_DEALS = {};
   try { BUILTIN_DEALS = JSON.parse(($("deal-profiles") || {}).textContent || "{}"); delete BUILTIN_DEALS._note; } catch (e) { BUILTIN_DEALS = {}; }
   let DEALS = {};
+  // what each mandate's target is (its main capabilities, end markets and platforms), so a sector search can credit
+  // buyers that engaged with us on deals in that sector
+  function setDealTags() {
+    if (!engine) return;
+    const t = {};
+    for (const [k, D] of Object.entries(DEALS || {})) {
+      if (!D || k.startsWith("_")) continue;
+      t[k] = new Set([D.caps, D.verts, D.eco].flatMap(o => Object.entries(o || {})).filter(([, w]) => w >= 0.6).map(([id]) => id));
+    }
+    engine.dealTags = t;
+  }
   function refreshDeals() {
     DEALS = Object.assign({}, BUILTIN_DEALS);
     for (const [k, m] of Object.entries(MANDATES)) { if (m.deleted) delete DEALS[k]; else DEALS[k] = m; }
+    setDealTags();
     if (view === "deal" && deal && !deal.editing) { renderDealSide(); }
   }
   const deal = { key: null, D: null, res: [], tab: "rec", sort: "stage", hideHere: false, hidePass: true, n: 150, teaser: "", editing: false, gap: {}, name: "", file: null, listN: 300, reading: "" };
