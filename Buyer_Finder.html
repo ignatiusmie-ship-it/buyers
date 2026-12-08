@@ -3213,7 +3213,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
     const t = el("div"); t.style.minWidth = "0";
     t.append(el("h2", null, r.n));
     const pills = el("div", "pills");
-    if (r.c) { const cp = catPill(r.c); if (CAT_FULL[r.c]) cp.textContent = CAT_FULL[r.c]; pills.append(cp); }
+    if (r.c) pills.append(catPill(r.c));          // code on the pill, full name on hover
     if (r.o) pills.append(el("span", "pill", r.o));
     if (r.d) { const a = el("a", null, r.d); a.href = "https://" + r.d; a.target = "_blank"; a.rel = "noopener"; pills.append(a); }
     t.append(pills);
@@ -3935,7 +3935,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
   function exportDeal() {
     const p = dealProject(), rows = dealRows();
     const aoa = [["Rank", "Company", "Domain", "Type", "Angle", "Score (likely to engage)", "Fit score", "Why", "Revenue $M", "Employees", "Country", "Owned by", p ? "Stage on " + p : "Stage", "Do not contact"]];
-    rows.forEach((x, i) => aoa.push([i + 1, x.r.n, x.r.d || "", CAT_FULL[x.r.c] || x.r.c || "", BuyerEngine.THESES[x.thesis] || "", x.score, x.fitScore, x.why.join(" · "),
+    rows.forEach((x, i) => aoa.push([i + 1, x.r.n, x.r.d || "", x.r.c || "", BuyerEngine.THESES[x.thesis] || "", x.score, x.fitScore, x.why.join(" · "),
       x.r.r != null ? x.r.r : "", x.r.e != null ? x.r.e : "", x.r.co || "", x.r.p || "", x.here || (p ? "Not contacted" : ""), x.dnc ? "Yes" : ""]));
     const wb = XLSX.utils.book_new(), ws = XLSX.utils.aoa_to_sheet(aoa);
     ws["!cols"] = [6, 34, 24, 18, 22, 10, 8, 90, 10, 10, 12, 24, 22, 10].map(w => ({ wch: w }));
