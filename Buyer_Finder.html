@@ -968,6 +968,7 @@ body.gated > :not(.gate):not(script):not(dialog) { display: none !important; }
       <label class="nb-min">Revenue at least $<input type="number" id="nbMin" value="100" min="0" step="50" aria-label="Minimum revenue in millions of dollars">M</label>
       <label><input type="checkbox" id="nbUnknown"> Also show companies whose revenue couldn't be found</label>
       <button class="btn primary sm" type="button" id="nbGo">Search</button>
+      <button class="btn sm" type="button" id="nbStop" hidden>Stop and show results</button>
     </div>
     <div class="nb-log" id="nbLog" aria-live="polite"></div>
     <div class="nb-res" id="nbRes"></div>
@@ -4647,12 +4648,18 @@ Search: ${JSON.stringify(q)}`;
   }
   async function nbFetchJSON(url, ms = 60000) {
     const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), ms);
+    const stop = () => ctl.abort();
+    if (NB.ctl) { if (NB.ctl.signal.aborted) throw new Error("stopped"); NB.ctl.signal.addEventListener("abort", stop); }
     try {
       const r = await fetch(url, { signal: ctl.signal, headers: { Accept: "application/json, application/sparql-results+json" } });
       if (!r.ok) throw new Error("HTTP " + r.status);
       const txt = await r.text();
       try { return JSON.parse(txt); } catch (e) { throw new Error("the source sent something other than data (it may be busy)"); }
-    } finally { clearTimeout(t); }
+    } catch (e) {
+      if (NB.stop) throw new Error("stopped");
+      if (e.name === "AbortError") throw new Error(`no answer after ${Math.round(ms / 1000)} seconds`);
+      throw e;
+    } finally { clearTimeout(t); if (NB.ctl) NB.ctl.signal.removeEventListener("abort", stop); }
   }
   const sparql = q => nbFetchJSON(FINDER.sparql + "?format=json&query=" + encodeURIComponent(q), 50000).then(j => j.results.bindings);
   const bv = (b, k) => (b[k] && b[k].value) || "";
@@ -4709,18 +4716,22 @@ Search: ${JSON.stringify(q)}`;
   }
   // ---- Wikipedia: find the company record for names Wikidata didn't match exactly
   async function nbWikipedia(names) {
-    const out = new Map(); let i = 0;
+    const out = new Map(), t0 = Date.now(); let i = 0, done = 0, fails = 0;
     const one = async n => {
       try {
-        const j = await nbFetchJSON(`${FINDER.wiki}?action=query&format=json&origin=*&generator=search&gsrlimit=1&gsrsearch=${encodeURIComponent(n + " company")}&prop=pageprops&ppprop=wikibase_item`, 20000);
+        const j = await nbFetchJSON(`${FINDER.wiki}?action=query&format=json&origin=*&generator=search&gsrlimit=1&gsrsearch=${encodeURIComponent(n + " company")}&prop=pageprops&ppprop=wikibase_item`, 8000);
         const pg = Object.values((j.query && j.query.pages) || {})[0];
         const q = pg && pg.pageprops && pg.pageprops.wikibase_item;
         // only when the article title really is this company
         if (q && nbNorm(pg.title) && (nbNorm(pg.title).startsWith(nbNorm(n)) || nbNorm(n).startsWith(nbNorm(pg.title)))) out.set(n, { q, sl: 1 });
-      } catch (e) {}
+      } catch (e) { fails++; }
+      done++; nbStep(`Wikipedia: ${fmtN(done)} of ${fmtN(names.length)} checked, ${fmtN(out.size)} matched`);
     };
-    const work = async () => { while (i < names.length) await one(names[i++]); };
-    await Promise.all([work(), work(), work(), work()]);
+    // stop after 45 seconds, or as soon as the first 6 lookups all fail (the site is blocked or down)
+    const go = () => !NB.stop && Date.now() - t0 < 45000 && !(done >= 6 && fails === done);
+    const work = async () => { while (i < names.length && go()) await one(names[i++]); };
+    await Promise.all([work(), work(), work(), work(), work(), work()]);
+    out.blocked = done > 0 && fails === done; out.skipped = names.length - done;
     return out;
   }
   // ---- leads kept in SharePoint: the weekly Tracxn run's file, and the daily press-release list
@@ -4741,6 +4752,8 @@ Search: ${JSON.stringify(q)}`;
     const ok = v => v && !/^Q\d+$/.test(v);
     let failed = 0;
     for (let i = 0; i < items.length; i += 25) {
+      if (NB.stop) { failed += items.length - i; break; }
+      nbStep(`Company facts: ${fmtN(Math.min(i, items.length))} of ${fmtN(items.length)} checked`);
       const vals = uris(items.slice(i, i + 25));
       try {
         // facts, one row per company
@@ -4780,7 +4793,7 @@ Search: ${JSON.stringify(q)}`;
         }
       } catch (e) { failed += Math.min(25, items.length - i); }
     }
-    if (failed && say) say(`Company facts couldn't be read for ${fmtN(failed)} companies (Wikidata was busy). Run the search again later to fill them in.`, true);
+    if (failed && say && !NB.stop) say(`Company facts couldn't be read for ${fmtN(failed)} companies (Wikidata was busy). Run the search again later to fill them in.`, true);
     return out;
   }
   // latest revenue in USD millions; a statement without a known currency counts only when it's plainly dollars-sized
@@ -4793,6 +4806,8 @@ Search: ${JSON.stringify(q)}`;
   async function nbResolve(names) {
     const out = new Map();
     for (let i = 0; i < names.length; i += 80) {
+      if (NB.stop) break;
+      nbStep(`Matching ${fmtN(names.length)} names to company records`);
       const vals = names.slice(i, i + 80).map(n => JSON.stringify(n) + "@en").join(" ");
       const rows = await sparql(`SELECT ?n ?item ?sl WHERE {
         VALUES ?n { ${vals} }
@@ -4844,17 +4859,34 @@ Search: ${JSON.stringify(q)}`;
     return { sp, m, sg };
   }
 
+  // what the search is doing right now, shown under the log with a running clock
+  function nbStep(t) { NB.step = t; nbTick(); }
+  function nbTick() {
+    const w = $("nbWork"); if (!w) return;
+    if (!NB.busy) { w.hidden = true; return; }
+    const s = Math.floor((Date.now() - NB.t0) / 1000);
+    w.hidden = false; w.textContent = `Working, ${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}${NB.step ? ". " + NB.step : ""}…`;
+  }
+  function nbStop() {
+    if (!NB.busy || NB.stop) return;
+    NB.stop = true; NB.ctl.abort(); nbStep("Stopping and showing what was found");
+  }
+
   async function nbRun() {
     if (NB.busy) return;
     const useNews = $("nbNews").checked, useHn = $("nbHn").checked, useDb = $("nbDb").checked, useSp = $("nbSp").checked;
     if (!useNews && !useHn && !useDb && !useSp) { toast("Pick at least one source"); return; }
-    NB = { busy: true, rows: [], sel: new Set(), log: [], minRev: Math.max(0, +$("nbMin").value || 0), unknown: $("nbUnknown").checked };
-    $("nbGo").disabled = true; nbRender();
+    NB = { busy: true, stop: false, ctl: new AbortController(), t0: Date.now(), step: "", rows: [], sel: new Set(), log: [],
+      minRev: Math.max(0, +$("nbMin").value || 0), unknown: $("nbUnknown").checked };
+    $("nbGo").disabled = true; $("nbStop").hidden = false; nbRender();
+    const clock = setInterval(nbTick, 1000);
     const known = nbKnown(), cands = new Map();      // qid or name key -> { qid, name, news: [] }
     const say = (t, bad) => { NB.log.push([t, bad]); nbRender(); };
+    // the company database doesn't depend on the news, so it runs alongside
+    const dbRun = useDb ? nbDatabase().then(qs => ({ qs }), e => ({ e })) : null;
     try {
-      if (useNews) {
-        say("Reading the last 3 months of acquisition news in the categories you keep…");
+      if (useNews && !NB.stop) {
+        say("Reading the last 3 months of acquisition news in the categories you keep…"); nbStep("World news");
         try {
           const news = await nbNews(90);
           say(`News: ${fmtN(news.length)} companies announced an acquisition.`);
@@ -4866,14 +4898,16 @@ Search: ${JSON.stringify(q)}`;
             c.news.push(...x.news); cands.set(key, c);
           }
         } catch (e) {
-          // remembered in this browser, so the next search doesn't wait on a source it can't reach
-          try { localStorage.setItem("bf-nb-gdelt-off", "1"); } catch (x) {}
-          $("nbNews").checked = false;
-          say(`World news (GDELT) can't be reached from this browser (${e.message}), so it's now unticked. The other sources still run, and the daily SharePoint feed covers the press-release wires.`, true);
+          if (!NB.stop) {
+            // remembered in this browser, so the next search doesn't wait on a source it can't reach
+            try { localStorage.setItem("bf-nb-gdelt-off", "1"); } catch (x) {}
+            $("nbNews").checked = false;
+            say(`World news (GDELT) can't be reached from this browser (${e.message}), so it's now unticked. The other sources still run, and the daily SharePoint feed covers the press-release wires.`, true);
+          }
         }
       }
-      if (useHn) {
-        say("Reading tech and startup acquisition stories on Hacker News…");
+      if (useHn && !NB.stop) {
+        say("Reading tech and startup acquisition stories on Hacker News…"); nbStep("Hacker News");
         try {
           const hn = await nbHackerNews(90);
           say(`Hacker News: ${fmtN(hn.length)} companies announced an acquisition.`);
@@ -4883,10 +4917,11 @@ Search: ${JSON.stringify(q)}`;
             const c = cands.get(key) || { qid: m && m.q, name: x.name, news: [] };
             c.news.push(...x.news); cands.set(key, c);
           }
-        } catch (e) { say(`Hacker News didn't answer (${e.message}). Your network may block hn.algolia.com.`, true); }
+        } catch (e) { if (!NB.stop) say(`Hacker News didn't answer (${e.message}). Your network may block hn.algolia.com.`, true); }
       }
       let spLeads = [];
-      if (useSp) {
+      if (useSp && !NB.stop) {
+        nbStep("Shared leads in SharePoint");
         try {
           const sp = await nbSharePoint();
           if (!sp) say("Shared leads: sign in to SharePoint (File menu) to include the Tracxn and press-release leads.", true);
@@ -4903,32 +4938,37 @@ Search: ${JSON.stringify(q)}`;
               cands.set(key, c);
             }
           }
-        } catch (e) { say(`Shared leads couldn't be read (${e.message}).`, true); }
+        } catch (e) { if (!NB.stop) say(`Shared leads couldn't be read (${e.message}).`, true); }
       }
       // names still without a company record: try Wikipedia, then the database facts below
       const loose = [...cands.entries()].filter(([k, c]) => !c.qid).map(([k, c]) => c.name).slice(0, 80);
-      if (loose.length) {
-        say(`Looking up ${fmtN(loose.length)} more companies on Wikipedia…`);
+      if (loose.length && !NB.stop) {
+        say(`Looking up ${fmtN(loose.length)} more companies on Wikipedia…`); nbStep("Wikipedia");
         const wp = await nbWikipedia(loose);
         for (const [k, c] of [...cands.entries()]) {
           const m = !c.qid && wp.get(c.name); if (!m) continue;
           cands.delete(k); const prev = cands.get(m.q);
           if (prev) prev.news.push(...c.news); else cands.set(m.q, { qid: m.q, name: c.name, news: c.news });
         }
+        if (wp.blocked && !NB.stop) say("Wikipedia didn't answer from this browser, so those names were checked by name only.", true);
+        else if (!NB.stop) say(`Wikipedia: ${fmtN(wp.size)} of ${fmtN(loose.length)} matched to a company record${wp.skipped ? ` (${fmtN(wp.skipped)} skipped to save time)` : ""}.`);
       }
-      if (useDb) {
-        say("Searching the company database for acquirers in the categories you keep…");
-        try {
-          const qs = await nbDatabase();
-          say(`Company database: ${fmtN(qs.length)} companies with $100M+ revenue own acquired businesses.`);
-          for (const q of qs) if (!cands.has(q)) cands.set(q, { qid: q, name: "", news: [] });
-        } catch (e) { say(`Company database search didn't answer (${e.message}). Wikidata may be busy; try again in a few minutes.`, true); }
+      if (dbRun && !NB.stop) {
+        say("Searching the company database for acquirers in the categories you keep…"); nbStep("Company database");
+        const d = await dbRun;
+        if (d.qs) {
+          say(`Company database: ${fmtN(d.qs.length)} companies with $100M+ revenue own acquired businesses.`);
+          for (const q of d.qs) if (!cands.has(q)) cands.set(q, { qid: q, name: "", news: [] });
+        } else if (!NB.stop) say(`Company database search didn't answer (${d.e.message}). Wikidata may be busy; try again in a few minutes.`, true);
       }
       const qids = [...cands.values()].filter(c => c.qid).map(c => c.qid);
-      if (qids.length) say(`Checking revenue, industry and headquarters for ${fmtN(qids.length)} companies…`);
       let det = new Map();
-      try { det = qids.length ? await nbDetails([...new Set(qids)], say) : new Map(); }
-      catch (e) { say(`Company facts couldn't be read (${e.message}).`, true); }
+      if (qids.length && !NB.stop) {
+        say(`Checking revenue, industry and headquarters for ${fmtN(qids.length)} companies…`);
+        try { det = await nbDetails([...new Set(qids)], say); }
+        catch (e) { say(`Company facts couldn't be read (${e.message}).`, true); }
+      }
+      if (NB.stop) say("Stopped. These are the results found so far; companies whose facts weren't checked count as revenue unknown.", true);
       let inList = 0, notKept = 0, investors = 0, small = 0;
       for (const c of cands.values()) {
         const o = c.qid && det.get(c.qid);
@@ -4936,11 +4976,14 @@ Search: ${JSON.stringify(q)}`;
         const site = o && [...o.sites][0], dom = site ? hostOf(site) : "";
         if (known.has(name, dom) || known.has(c.name, "")) { inList++; continue; }
         const cls = o ? nbClassify(o, c.news.map(n => n.text).join(" ")) : nbClassify({ inds: new Set(), desc: "" }, c.news.map(n => n.text).join(" "));
-        if (cls.no) { cls.no === "investor" ? investors++ : notKept++; continue; }
+        // after Stop, companies whose facts weren't checked are shown for you to judge, not dropped
+        const unchecked = !o && NB.stop && c.news.length;
+        if (cls.no && !(unchecked && cls.no === "category")) { cls.no === "investor" ? investors++ : notKept++; continue; }
+        if (cls.no) [cls.m, cls.sg] = NB_MODEL[NB_GROUP_OF.get(cls.sp)] || ["Services", "Service"];
         const rev = o ? nbRevenue(o) : null;
-        if (rev ? rev.m < NB.minRev : !NB.unknown) { small++; continue; }
+        if (rev ? rev.m < NB.minRev : !(NB.unknown || unchecked)) { small++; continue; }
         const subs = o ? [...o.subs] : [];
-        NB.rows.push({ key: c.qid || "n:" + nbNorm(name), name, dom, desc: o ? o.desc : "", rev, emp: o ? o.emp : 0,
+        NB.rows.push({ key: c.qid || "n:" + nbNorm(name), name, dom, desc: o ? o.desc : unchecked ? "Not checked (search stopped). Pick the specialization before adding." : "", rev, emp: o ? o.emp : 0,
           hq: o ? [o.hq, o.country].filter((v, i, a) => v && a.indexOf(v) === i).join(", ") : "", country: o ? o.country : "",
           listed: o ? o.listed : false, owner: o ? [...o.owners][0] || "" : "", sp: cls.sp, m: cls.m, sg: cls.sg,
           news: c.news.sort((a, b) => b.date.localeCompare(a.date)), subs, qid: c.qid });
@@ -4957,13 +5000,13 @@ Search: ${JSON.stringify(q)}`;
       NB.rows.forEach(r => { if (r.rev) NB.sel.add(r.key); });
       say(`${fmtN(NB.rows.length)} new buyers found. Left out: ${fmtN(inList)} already in the list, ${fmtN(notKept)} in categories you're not keeping, ${fmtN(investors)} investors, ${fmtN(small)} under $${fmtN(NB.minRev)}M or with no revenue found.`);
     } catch (e) { say(`The search stopped early (${e.message}). The results so far are shown.`, true); }
-    finally { NB.busy = false; $("nbGo").disabled = false; nbRender(); }
+    finally { clearInterval(clock); NB.busy = false; $("nbGo").disabled = false; $("nbStop").hidden = true; nbRender(); }
   }
 
   function nbRender() {
     const log = $("nbLog"); log.innerHTML = "";
     NB.log.forEach(([t, bad]) => log.append(el("p", bad ? "bad" : null, t)));
-    if (NB.busy) log.append(el("p", "meta", "Working… this can take up to a minute."));
+    if (NB.busy) { const w = el("p", "meta"); w.id = "nbWork"; log.append(w); nbTick(); }
     const box = $("nbRes"); box.innerHTML = "";
     $("nbAdd").hidden = !NB.rows.length;
     if (!NB.rows.length) return;
@@ -5047,7 +5090,9 @@ Search: ${JSON.stringify(q)}`;
   }
   $("findBtn").onclick = openFinder;
   $("nbClose").onclick = () => $("nbDialog").close();
+  $("nbDialog").addEventListener("close", nbStop);      // closing the window stops the search
   $("nbGo").onclick = nbRun;
+  $("nbStop").onclick = nbStop;
   $("nbAdd").onclick = nbAdd;
 
   boot();
