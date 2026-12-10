@@ -4654,7 +4654,7 @@ Search: ${JSON.stringify(q)}`;
       try { return JSON.parse(txt); } catch (e) { throw new Error("the source sent something other than data (it may be busy)"); }
     } finally { clearTimeout(t); }
   }
-  const sparql = q => nbFetchJSON(FINDER.sparql + "?format=json&query=" + encodeURIComponent(q), 90000).then(j => j.results.bindings);
+  const sparql = q => nbFetchJSON(FINDER.sparql + "?format=json&query=" + encodeURIComponent(q), 50000).then(j => j.results.bindings);
   const bv = (b, k) => (b[k] && b[k].value) || "";
 
   // ---- news: who announced a tech acquisition
@@ -4736,38 +4736,51 @@ Search: ${JSON.stringify(q)}`;
     return out;
   }
   // ---- company facts for a set of Wikidata items
-  async function nbDetails(items) {
-    const out = new Map();
-    for (let i = 0; i < items.length; i += 60) {
-      const vals = items.slice(i, i + 60).map(q => "wd:" + q).join(" ");
-      const rows = await sparql(`SELECT ?item ?itemLabel ?itemDescription ?site ?rev ?unit ?revDate ?emp ?hqLabel ?countryLabel ?exch ?ownerLabel ?indLabel ?subLabel WHERE {
-        VALUES ?item { ${vals} }
-        OPTIONAL { ?item wdt:P856 ?site }
-        OPTIONAL { ?item p:P2139 ?rs . ?rs psv:P2139 [ wikibase:quantityAmount ?rev ; wikibase:quantityUnit ?unit ] . OPTIONAL { ?rs pq:P585 ?revDate } }
-        OPTIONAL { ?item wdt:P1128 ?emp }
-        OPTIONAL { ?item wdt:P159 ?hq }
-        OPTIONAL { ?item wdt:P17 ?country }
-        OPTIONAL { ?item wdt:P414 ?exch }
-        OPTIONAL { ?item wdt:P127 ?owner }
-        OPTIONAL { ?item wdt:P452 ?ind }
-        OPTIONAL { ?sub wdt:P749|wdt:P127 ?item . ?sub wikibase:sitelinks ?sl . FILTER(?sl > 0) }
-        SERVICE wikibase:label { bd:serviceParam wikibase:language "en". }
-      }`);
-      for (const b of rows) {
-        const q = bv(b, "item").split("/").pop();
-        const o = out.get(q) || { qid: q, name: bv(b, "itemLabel"), desc: bv(b, "itemDescription"), sites: new Set(), revs: [], emp: 0, hq: "", country: "", listed: false, owners: new Set(), inds: new Set(), subs: new Set() };
-        if (bv(b, "site")) o.sites.add(bv(b, "site"));
-        if (bv(b, "rev")) o.revs.push({ v: parseFloat(bv(b, "rev")), cur: NB_CUR[bv(b, "unit").split("/").pop()] || "", at: bv(b, "revDate").slice(0, 4) });
-        if (bv(b, "emp")) o.emp = Math.max(o.emp, parseFloat(bv(b, "emp")) || 0);
-        if (bv(b, "hqLabel") && !/^Q\d+$/.test(bv(b, "hqLabel"))) o.hq = bv(b, "hqLabel");
-        if (bv(b, "countryLabel") && !/^Q\d+$/.test(bv(b, "countryLabel"))) o.country = bv(b, "countryLabel");
-        if (bv(b, "exch")) o.listed = true;
-        if (bv(b, "ownerLabel") && !/^Q\d+$/.test(bv(b, "ownerLabel"))) o.owners.add(bv(b, "ownerLabel"));
-        if (bv(b, "indLabel") && !/^Q\d+$/.test(bv(b, "indLabel"))) o.inds.add(bv(b, "indLabel").toLowerCase());
-        if (bv(b, "subLabel") && !/^Q\d+$/.test(bv(b, "subLabel"))) o.subs.add(bv(b, "subLabel"));
-        out.set(q, o);
-      }
+  async function nbDetails(items, say) {
+    const out = new Map(), uris = q => q.map(x => "wd:" + x).join(" ");
+    const ok = v => v && !/^Q\d+$/.test(v);
+    let failed = 0;
+    for (let i = 0; i < items.length; i += 25) {
+      const vals = uris(items.slice(i, i + 25));
+      try {
+        // facts, one row per company
+        const facts = await sparql(`SELECT ?item (SAMPLE(?l) AS ?label) (SAMPLE(?ds) AS ?desc) (SAMPLE(?site) AS ?site) (MAX(?emp) AS ?emp)
+          (SAMPLE(?hqL) AS ?hq) (SAMPLE(?coL) AS ?country) (SAMPLE(?ex) AS ?exch) (SAMPLE(?owL) AS ?owner) (GROUP_CONCAT(DISTINCT ?inL; separator="|") AS ?inds) WHERE {
+          VALUES ?item { ${vals} }
+          OPTIONAL { ?item rdfs:label ?l . FILTER(LANG(?l) = "en") }
+          OPTIONAL { ?item schema:description ?ds . FILTER(LANG(?ds) = "en") }
+          OPTIONAL { ?item wdt:P856 ?site }
+          OPTIONAL { ?item wdt:P1128 ?emp }
+          OPTIONAL { ?item wdt:P159 ?hqI . ?hqI rdfs:label ?hqL . FILTER(LANG(?hqL) = "en") }
+          OPTIONAL { ?item wdt:P17 ?coI . ?coI rdfs:label ?coL . FILTER(LANG(?coL) = "en") }
+          OPTIONAL { ?item wdt:P414 ?ex }
+          OPTIONAL { ?item wdt:P127 ?owI . ?owI rdfs:label ?owL . FILTER(LANG(?owL) = "en") }
+          OPTIONAL { ?item wdt:P452 ?inI . ?inI rdfs:label ?inL . FILTER(LANG(?inL) = "en") }
+        } GROUP BY ?item`);
+        for (const b of facts) {
+          const q = bv(b, "item").split("/").pop();
+          out.set(q, { qid: q, name: bv(b, "label"), desc: bv(b, "desc"), sites: new Set(bv(b, "site") ? [bv(b, "site")] : []), revs: [],
+            emp: parseFloat(bv(b, "emp")) || 0, hq: ok(bv(b, "hq")) ? bv(b, "hq") : "", country: ok(bv(b, "country")) ? bv(b, "country") : "",
+            listed: !!bv(b, "exch"), owners: new Set(ok(bv(b, "owner")) ? [bv(b, "owner")] : []),
+            inds: new Set(bv(b, "inds").toLowerCase().split("|").filter(Boolean)), subs: new Set() });
+        }
+        // revenue statements
+        const revs = await sparql(`SELECT ?item ?rev ?unit ?date WHERE { VALUES ?item { ${vals} }
+          ?item p:P2139 ?rs . ?rs psv:P2139 [ wikibase:quantityAmount ?rev ; wikibase:quantityUnit ?unit ] . OPTIONAL { ?rs pq:P585 ?date } }`);
+        for (const b of revs) {
+          const o = out.get(bv(b, "item").split("/").pop()); if (!o) continue;
+          o.revs.push({ v: parseFloat(bv(b, "rev")), cur: NB_CUR[bv(b, "unit").split("/").pop()] || "", at: bv(b, "date").slice(0, 4) });
+        }
+        // businesses it owns (a few names, for the evidence line)
+        const subs = await sparql(`SELECT ?item (GROUP_CONCAT(DISTINCT ?sl; separator="|") AS ?names) WHERE { VALUES ?item { ${vals} }
+          ?sub wdt:P749|wdt:P127 ?item . ?sub rdfs:label ?sl . FILTER(LANG(?sl) = "en") } GROUP BY ?item`);
+        for (const b of subs) {
+          const o = out.get(bv(b, "item").split("/").pop()); if (!o) continue;
+          bv(b, "names").split("|").filter(Boolean).slice(0, 12).forEach(n => o.subs.add(n));
+        }
+      } catch (e) { failed += Math.min(25, items.length - i); }
     }
+    if (failed && say) say(`Company facts couldn't be read for ${fmtN(failed)} companies (Wikidata was busy). Run the search again later to fill them in.`, true);
     return out;
   }
   // latest revenue in USD millions; a statement without a known currency counts only when it's plainly dollars-sized
@@ -4794,14 +4807,31 @@ Search: ${JSON.stringify(q)}`;
     }
     return out;
   }
-  // ---- database: tech companies with $100M+ revenue that own other companies
+  // ---- database: companies with $100M+ revenue, in the industries you keep, that own other companies
+  const NB_IND_TERMS = { svc: ["information technology", "information technology consulting", "outsourcing", "business process outsourcing", "staffing", "employment agency", "consulting"],
+    sw: ["software industry", "computer security", "cloud computing", "enterprise software", "software as a service", "financial technology", "educational technology", "health information technology", "data analytics"],
+    mkt: ["advertising", "marketing", "digital marketing"], hw: ["semiconductor industry", "computer hardware", "telecommunications industry"],
+    media: ["mass media", "entertainment industry"], non: ["manufacturing", "retail", "banking", "insurance", "construction"] };
+  async function nbIndustries() {
+    const terms = [...new Set(nbKeptGroups().flatMap(g => NB_IND_TERMS[g]))], ids = new Set();
+    await Promise.all(terms.map(async t => {
+      try {
+        const j = await nbFetchJSON(`https://www.wikidata.org/w/api.php?action=wbsearchentities&format=json&origin=*&language=en&type=item&limit=3&search=${encodeURIComponent(t)}`, 15000);
+        (j.search || []).filter(x => /industr|sector|technolog|service|security|computing|software|consult|staffing|employment|outsourc|advertis|marketing|media|entertainment|analytics|banking|insurance|retail|manufactur|construction|semiconductor|hardware|telecommunication/i.test((x.label || "") + " " + (x.description || "")))
+          .slice(0, 2).forEach(x => ids.add(x.id));
+      } catch (e) {}
+    }));
+    return [...ids];
+  }
   async function nbDatabase() {
+    const inds = await nbIndustries();
+    if (!inds.length) throw new Error("couldn't look up industries");
     const rows = await sparql(`SELECT DISTINCT ?item WHERE {
+      VALUES ?ind { ${inds.map(q => "wd:" + q).join(" ")} }
+      ?item wdt:P452 ?ind .
       ?item p:P2139/psv:P2139/wikibase:quantityAmount ?rev . FILTER(?rev >= 100000000)
-      ?item wdt:P452 ?ind . ?ind rdfs:label ?il . FILTER(LANG(?il) = "en")
-      FILTER(REGEX(LCASE(?il), "${nbKeptGroups().map(g => NB_DB_TERMS[g]).join("|") || "software"}"))
-      ?sub wdt:P749|wdt:P127 ?item .
-    } LIMIT 1500`);
+      FILTER EXISTS { ?sub wdt:P749|wdt:P127 ?item }
+    } LIMIT 800`);
     return rows.map(b => bv(b, "item").split("/").pop());
   }
   function nbClassify(o, extra) {
@@ -4835,7 +4865,12 @@ Search: ${JSON.stringify(q)}`;
             const c = cands.get(key) || { qid: m && m.q, name: x.name, news: [] };
             c.news.push(...x.news); cands.set(key, c);
           }
-        } catch (e) { say(`News search didn't work (${e.message}). Your network may block news.gdeltproject.org.`, true); }
+        } catch (e) {
+          // remembered in this browser, so the next search doesn't wait on a source it can't reach
+          try { localStorage.setItem("bf-nb-gdelt-off", "1"); } catch (x) {}
+          $("nbNews").checked = false;
+          say(`World news (GDELT) can't be reached from this browser (${e.message}), so it's now unticked. The other sources still run, and the daily SharePoint feed covers the press-release wires.`, true);
+        }
       }
       if (useHn) {
         say("Reading tech and startup acquisition stories on Hacker News…");
@@ -4887,11 +4922,13 @@ Search: ${JSON.stringify(q)}`;
           const qs = await nbDatabase();
           say(`Company database: ${fmtN(qs.length)} companies with $100M+ revenue own acquired businesses.`);
           for (const q of qs) if (!cands.has(q)) cands.set(q, { qid: q, name: "", news: [] });
-        } catch (e) { say(`Company database didn't answer (${e.message}). Your network may block query.wikidata.org.`, true); }
+        } catch (e) { say(`Company database search didn't answer (${e.message}). Wikidata may be busy; try again in a few minutes.`, true); }
       }
       const qids = [...cands.values()].filter(c => c.qid).map(c => c.qid);
       if (qids.length) say(`Checking revenue, industry and headquarters for ${fmtN(qids.length)} companies…`);
-      const det = qids.length ? await nbDetails([...new Set(qids)]) : new Map();
+      let det = new Map();
+      try { det = qids.length ? await nbDetails([...new Set(qids)], say) : new Map(); }
+      catch (e) { say(`Company facts couldn't be read (${e.message}).`, true); }
       let inList = 0, notKept = 0, investors = 0, small = 0;
       for (const c of cands.values()) {
         const o = c.qid && det.get(c.qid);
@@ -4919,7 +4956,8 @@ Search: ${JSON.stringify(q)}`;
       NB.rows.sort((a, b) => (b.news.length ? 1 : 0) - (a.news.length ? 1 : 0) || ((b.rev && b.rev.m) || 0) - ((a.rev && a.rev.m) || 0));
       NB.rows.forEach(r => { if (r.rev) NB.sel.add(r.key); });
       say(`${fmtN(NB.rows.length)} new buyers found. Left out: ${fmtN(inList)} already in the list, ${fmtN(notKept)} in categories you're not keeping, ${fmtN(investors)} investors, ${fmtN(small)} under $${fmtN(NB.minRev)}M or with no revenue found.`);
-    } finally { NB.busy = false; $("nbGo").disabled = false; nbRender(); }
+    } catch (e) { say(`The search stopped early (${e.message}). The results so far are shown.`, true); }
+    finally { NB.busy = false; $("nbGo").disabled = false; nbRender(); }
   }
 
   function nbRender() {
@@ -5004,6 +5042,7 @@ Search: ${JSON.stringify(q)}`;
     }
   }
   function openFinder() {
+    try { if (localStorage.getItem("bf-nb-gdelt-off") === "1") $("nbNews").checked = false; } catch (e) {}
     $("nbDialog").showModal(); nbRenderKeep(); nbRender();
   }
   $("findBtn").onclick = openFinder;
