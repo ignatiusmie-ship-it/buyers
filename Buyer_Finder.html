@@ -280,6 +280,9 @@ dialog.up.deal .up-body { display: grid; grid-template-columns: 320px minmax(0, 
 .sec.aq { border-left: 3px solid var(--accent); padding-left: 12px; }
 .sec.aq a { color: inherit; }
 .mi-list { margin: 0; padding-left: 18px; }
+.tag-bu { display: inline-block; margin-left: 6px; font-size: 11px; font-weight: 600; color: var(--muted); border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; vertical-align: 1px; }
+.tag-bu.hi { color: var(--accent); border-color: var(--accent-line); }
+.bu-sep { border: 0; border-top: 1px dashed var(--line); margin: 10px 0; }
 .mi-list li { margin: 4px 0; }
 .mi-list small { color: var(--muted); }
 .tag-new { display: inline-block; margin-left: 6px; font-size: 11px; font-weight: 600; color: var(--good); background: var(--good-soft); border-radius: 4px; padding: 1px 6px; vertical-align: 1px; }
@@ -1636,7 +1639,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
       // manual filters from the panel
       if (panel.countries && panel.countries.size && !panel.countries.has(r.co || "(blank)")) continue;
       if (panel.own && panel.own.size && !panel.own.has(r.o || "(blank)")) continue;
-      if (panel.intent && panel.intent.size && !((panel.intent.has("sia") && r.aq) || (panel.intent.has("sap") && (r.mi || []).some(m => m.tp === "sap" && MI_RANK[m.k])))) continue;
+      if (panel.intent && panel.intent.size && !((panel.intent.has("sia") && r.aq) || (panel.intent.has("sap") && (r.mi || []).some(m => m.tp === "sap" && MI_RANK[m.k])) || [...panel.intent].some(v => { const m = /^bu:([^:]+)(?::(\w+))?$/.exec(v); return m && r.bu && r.bu[m[1]] && (!m[2] || r.bu[m[1]].pri === m[2]); }))) continue;
       if (panel.cats && panel.cats.size && !panel.cats.has(r.c || "(blank)")) continue;
       if (panel.models && panel.models.size && !panel.models.has(r.m === "Software" ? "SaaS" : r.m || "(blank)")) continue;
       if (panel.specs && panel.specs.size) {
@@ -2543,6 +2546,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
     else if (key === "intent") base.forEach(x => {
       if (x.r.aq) m.set("sia", (m.get("sia") || 0) + 1);
       if (BuyerEngine.miWhy(x.r, "sap")) m.set("sap", (m.get("sap") || 0) + 1);
+      for (const [k, u] of Object.entries(x.r.bu || {})) { m.set("bu:" + k, (m.get("bu:" + k) || 0) + 1); if (u.pri === "High") m.set("bu:" + k + ":High", (m.get("bu:" + k + ":High") || 0) + 1); }
     });
     else base.forEach(x => { const v = x.r[field] || "(blank)"; m.set(v, (m.get(v) || 0) + 1); });
     panel[key].forEach(v => m.has(v) || m.set(v, 0)); return m;
@@ -2583,6 +2587,14 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
       const ic = facetCounts("intent");
       list.append(optRow("intent", "sia", "Looking to buy staffing firms (SIA survey, June 2025)", ic.get("sia") || 0));
       list.append(optRow("intent", "sap", "Buying SAP firms (Houlihan Lokey, Equiteq)", ic.get("sap") || 0));
+      const BU = new Map(); for (const r of data) for (const [k, u] of Object.entries(r.bu || {})) BU.set(k, u.label || k);
+      if (BU.size) {
+        list.append(el("div", "pop-sub", "Deal buyer lists"));
+        for (const [k, label] of BU) {
+          list.append(optRow("intent", "bu:" + k, `${label} buyer universe`, ic.get("bu:" + k) || 0));
+          list.append(optRow("intent", "bu:" + k + ":High", `${label}: high priority only`, ic.get("bu:" + k + ":High") || 0));
+        }
+      }
     }
   }
   const PRESETS = {
@@ -3149,6 +3161,11 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
     nm.append(el("span", "nmt", r.n)); nm.title = r.n;
     if (r.u) { const t = el("span", "tag-new", r.u.s === "added" ? "New" : "Updated"); t.title = `${r.u.s === "added" ? "Added" : "Updated"} by import on ${r.u.at.slice(0, 10)} from ${r.u.f}`; nm.append(t); }
     if (r.aq) { const t = el("span", "tag-aq", "Buying staffing"); t.title = aqLine(r.aq); nm.append(t); }
+    for (const [k, u] of Object.entries(r.bu || {})) {
+      const t = el("span", "tag-bu" + (u.pri === "High" ? " hi" : ""), `${k}${u.pri ? ": " + u.pri : ""}`);
+      const w = u.rows[0]; t.title = `${u.label || k} buyer universe${u.pri ? ", " + u.pri.toLowerCase() + " priority" : ""}${w.grp ? ". " + w.grp : ""}${w.why ? "\n" + w.why : ""}`;
+      nm.append(t);
+    }
     const sapWhy = BuyerEngine.miWhy(r, "sap");
     if (sapWhy) { const t = el("span", "tag-aq", "Buying SAP"); t.title = sapWhy; nm.append(t); }
     const qc = (r.qc || []).filter(q => q[0] !== "fix");
@@ -3382,6 +3399,32 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
         row("Contact for sellers", parts);
       }
       s.append(dl);
+    }
+    // 2b'. on a deal's buyer universe: why the deal team put it there, what the files say, who to call
+    for (const [k, u] of Object.entries(r.bu || {})) {
+      const s = sec(`${u.label || k} buyer universe`, u.pri ? `${u.pri} priority` : "");
+      s.classList.add("aq");
+      u.rows.forEach((w, i) => {
+        if (i) s.append(el("hr", "bu-sep"));
+        const dl = el("dl", "kv");
+        const row = (kk, v) => { if (!v) return; dl.append(el("dt", null, kk)); const dd = el("dd"); typeof v === "string" ? dd.append(v) : dd.append(...v); dl.append(dd); };
+        row("Group", [w.grp, w.file ? ` (${w.file})` : "", w.grpnote ? `. ${w.grpnote}` : ""].join(""));
+        row("Buyer type", w.type); row("Scale / ownership", w.scale); row("Headquarters", w.hq);
+        row("Why it fits", w.why); row("What the files say", w.says); row("Intelligence", w.intel); row("Source", w.src);
+        if (w.contact) {
+          const c = w.contact, parts = [[c.name, c.title].filter(Boolean).join(", ")];
+          if (c.email) { const a = el("a", null, c.email); a.href = "mailto:" + c.email; parts.push(parts[0] ? " · " : "", a); }
+          if (c.li) { const a = el("a", null, "LinkedIn"); a.href = /^https?:/.test(c.li) ? c.li : "https://" + c.li; a.target = "_blank"; a.rel = "noopener"; parts.push(" · ", a); }
+          row("Contact", parts);
+        }
+        s.append(dl);
+      });
+      if (u.deals && u.deals.length) {
+        s.append(el("div", "pop-sub", "Its recent deals (from the file)"));
+        const ul = el("ul", "mi-list");
+        u.deals.forEach(x => ul.append(el("li", null, `${x.target} (${x.announced}): ${x.value}; ${x.revx}; EBITDA ${x.ebitdax}. ${x.process || ""}`)));
+        s.append(ul);
+      }
     }
     // 2c. what industry reports say about it as a buyer (deals, platforms it backs, buyer lists, analyst ratings)
     const MI_TOPIC = { sap: "SAP" }, MI_ORDER = { buy: 0, pe: 1, platform: 2, active: 3, rated: 4 };
