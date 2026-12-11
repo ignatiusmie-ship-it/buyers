@@ -304,6 +304,7 @@ dialog.up.deal .up-body { display: grid; grid-template-columns: 320px minmax(0, 
 .ppane > .sec:first-child { border-top: 0; }
 .ppane.tabbed > .sec:first-child > h3 { display: none; }   /* the tab already names it */
 .ppane.tabbed > .sec:first-child { padding-top: 12px; }
+.poc-act .linkbtn[data-sure] { color: var(--bad); }
 .poc-list { list-style: none; margin: 0; padding: 0; }
 .poc-list li { padding: 8px 0; border-bottom: 1px solid var(--line); }
 .poc-list li:last-child { border-bottom: 0; }
@@ -3486,13 +3487,16 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
       const list = r.poc || [];
       const s = sec("POC", list.length ? plural(list.length, "contact") : "none yet");
       s.classList.add("poc-sec");
-      const savePoc = (next, what) => {
+      const savePoc = (next, what, undoable = true) => {
         const k = keyOf(r), prev = { poc: r.poc ? JSON.parse(JSON.stringify(r.poc)) : null, pocx: r.pocx == null ? null : r.pocx };
         const batch = { id: Date.now(), at: new Date().toISOString(), file: `Contacts: ${what} (${r.n})`, added: 0, updated: 1,
           ops: [{ k, add: false, set: { poc: next, pocx: 1 }, prev }] };
         applyOps(batch.ops); batches.push(batch); persist(); afterDataChange();
         const nr = data[index.get(k)] || r; openPanel(nr);
-        toast(`${what}. ` + (remote && remoteState === "ok" ? "Saving to SharePoint." : "Sign in from File to share it with the team."));
+        const msg = `${what}. ` + (remote && remoteState === "ok" ? "Saving to SharePoint." : "Sign in from File to share it with the team.");
+        // every contact change can be taken back from the message for a few seconds; the undo is itself a change, so it syncs too
+        if (undoable) toastAct(msg, "Undo", () => { const cur = data[index.get(k)] || r; if (cur !== r) openPanel(cur); savePoc(prev.poc || [], "Change undone", false); });
+        else toast(msg);
       };
       const form = (c, i) => {
         const f = el("form", "poc-form"); const ins = {};
