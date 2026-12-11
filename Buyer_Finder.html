@@ -290,6 +290,8 @@ dialog.up.deal .up-body { display: grid; grid-template-columns: 320px minmax(0, 
 .prio-h { color: var(--good); background: var(--good-soft); }
 .prio-m { color: var(--accent); background: var(--accent-soft); }
 .prio-l { color: var(--muted); border: 1px solid var(--line); }
+.ptabs { margin: 0 -22px -16px; padding: 0 12px; border-bottom: 0; }
+.ppane > .sec:first-child { border-top: 0; }
 .poc-list { list-style: none; margin: 0; padding: 0; }
 .poc-list li { padding: 8px 0; border-bottom: 1px solid var(--line); }
 .poc-list li:last-child { border-bottom: 0; }
@@ -3420,8 +3422,10 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
     btn.dataset.sure = "1"; btn.textContent = "Click again to remove"; setTimeout(() => { if (btn.isConnected) { delete btn.dataset.sure; btn.textContent = "Remove"; } }, 4000);
     return false;
   }
+  let panelTab = "over";
   function openPanel(r) {
-    const d = $("panel"); const keepScroll = d._r === r && d.querySelector(".panel-b") ? d.querySelector(".panel-b").scrollTop : 0;
+    const d = $("panel"); const same = d._r === r; const keepScroll = same && d.querySelector(".panel-b") ? d.querySelector(".panel-b").scrollTop : 0;
+    if (!same) panelTab = "over";
     d.innerHTML = ""; d._r = r;
     const inv = !!BuyerEngine.INVESTOR[r.c];
     const head = el("div", "panel-h"); const row = el("div", "row");
@@ -3444,7 +3448,10 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
       .forEach(([k, v]) => { const s = el("div"); s.append(el("span", null, k), el("b", null, v)); s.title = v; stats.append(s); });
     head.append(stats); d.append(head);
     const body = el("div", "panel-b");
-    const sec = (title, sub) => { const s = el("section", "sec"); const h = el("h3", null, title); if (sub) h.append(el("small", null, sub)); s.append(h); body.append(s); return s; };
+    // three tabs: everything about the buyer, its points of contact, and our deal history with it
+    const panes = { over: el("div", "ppane"), poc: el("div", "ppane"), hist: el("div", "ppane") };
+    let pane = panes.over;
+    const sec = (title, sub) => { const s = el("section", "sec"); const h = el("h3", null, title); if (sub) h.append(el("small", null, sub)); s.append(h); pane.append(s); return s; };
     const kv = (box, pairs) => { const dl = el("dl", "kv"); pairs.forEach(([k, v]) => { if (v == null || v === "") return; dl.append(el("dt", null, k), el("dd", null, String(v))); }); if (dl.children.length) box.append(dl); else box.append(el("p", "meta", "Nothing recorded yet.")); };
     const link = o => { const b = el("button", "lnk", o.n); b.type = "button"; b.onclick = () => openPanel(o); return b; };
 
@@ -3461,6 +3468,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
       s.append(box);
     }
     // 1b. points of contact: everyone we have for this buyer, editable; edits sync like any other change
+    pane = panes.poc;
     {
       const POC_F = [["fn", "First name"], ["ln", "Last name"], ["t", "Designation"], ["em", "Email"], ["loc", "Location"], ["li", "LinkedIn page"], ["ph", "Phone number"]];
       const list = r.poc || [];
@@ -3521,6 +3529,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
       const ab = el("button", "btn sm", "+ Add contact"); ab.type = "button"; ab.onclick = () => { ab.replaceWith(form({}, null)); };
       bar.append(ab); s.append(bar);
     }
+    pane = panes.over;
     // 2. what it does
     const alsoTxt = Object.entries(r.cp || {}).filter(([id]) => !(r._caps && (r._caps.get(id) || "").includes("p")) && (inv || (BuyerEngine.CAP_GROUP[id] || "cap") === "cap"))
       .map(([id, s]) => BuyerEngine.CAP_LABEL[id] + (BuyerEngine.srcName(s) ? " (" + BuyerEngine.srcName(s) + ")" : "")).join(", ");
@@ -3672,6 +3681,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
     }
     // 5. deal history: furthest stages first, the rest behind "Show all"; each with the buyer's response
     const pj = Object.entries(r.pj || {}).sort((a, b) => stageKey(b[1]) - stageKey(a[1]) || a[0].localeCompare(b[0]));
+    pane = panes.hist;
     const s1 = sec("Deal history", pj.length ? `${pj.length} project${pj.length > 1 ? "s" : ""}` : "");
     if (pj.length) {
       const h = el("div", "hist");
@@ -3704,6 +3714,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
       go.onclick = () => { if (ps.value) setStage(r, ps.value, ss.value); };
       add.append(ps, ss, go); s1.append(add);
     }
+    pane = panes.over;
     // 6. buyers like this one
     const sim = similarBuyers(r, 8);
     if (sim.length) {
@@ -3720,6 +3731,21 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
     }
     if (r.acq) { const s = sec("Acquisitions"); const ul = el("ul"); r.acq.split("; ").forEach(t => ul.append(el("li", null, t))); s.append(ul); }
     if (r.u) kv(sec("Source"), [[r.u.s === "added" ? "Added by import" : "Updated by import", `${new Date(r.u.at).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })} from ${r.u.f}`]]);
+    {
+      const tabs = el("div", "views ptabs"); tabs.setAttribute("role", "tablist"); tabs.setAttribute("aria-label", "Buyer details");
+      const nPoc = (r.poc || []).length, nPj = Object.keys(r.pj || {}).length;
+      [["over", "Overview", null], ["poc", "Points of contact", nPoc], ["hist", "Deal history", nPj]].forEach(([id, label, n]) => {
+        const b = el("button"); b.type = "button"; b.dataset.tab = id; b.setAttribute("role", "tab");
+        b.append(label); if (n != null) b.append(el("span", "n", fmtN(n) || "0"));
+        b.onclick = () => { if (panelTab !== id) { panelTab = id; show(); body.scrollTop = 0; } };
+        tabs.append(b);
+      });
+      const show = () => {
+        tabs.querySelectorAll("button").forEach(b => { const on = b.dataset.tab === panelTab; b.classList.toggle("on", on); b.setAttribute("aria-selected", on); });
+        Object.entries(panes).forEach(([id, el_]) => el_.hidden = id !== panelTab);
+      };
+      head.append(tabs); Object.values(panes).forEach(x => body.append(x)); show();
+    }
     d.append(body); body.scrollTop = keepScroll;
     d.classList.add("open"); d.setAttribute("aria-hidden", "false"); $("scrim").classList.add("open"); x.focus();
   }
