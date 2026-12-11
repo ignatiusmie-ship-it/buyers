@@ -286,6 +286,10 @@ dialog.up.deal .up-body { display: grid; grid-template-columns: 320px minmax(0, 
 .nd-list li .d { display: block; color: var(--muted); font-size: 12px; margin-top: 2px; }
 .nd-list .er-t { white-space: pre-line; }
 .pe-l { color: var(--muted); font-size: 11px; font-weight: 400; }
+.prio { display: inline-block; margin-left: 6px; font-size: 11px; font-weight: 600; border-radius: 4px; padding: 0 6px; line-height: 18px; vertical-align: 1px; }
+.prio-h { color: var(--good); background: var(--good-soft); }
+.prio-m { color: var(--accent); background: var(--accent-soft); }
+.prio-l { color: var(--muted); border: 1px solid var(--line); }
 .bu-sep { border: 0; border-top: 1px dashed var(--line); margin: 10px 0; }
 .mi-list li { margin: 4px 0; }
 .mi-list small { color: var(--muted); }
@@ -2302,6 +2306,11 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
     if (removed.has("countries")) P.countries = [];
     if (removed.has("states")) P.states = [];
     if (removed.has("stage")) P.minStage = 0;
+    // a Capability filter with no sector typed: rank by strength in that capability, the way a sector search does
+    if (!P.topics.length && panel.specs.size) {
+      const ids = new Set(Object.entries(BuyerEngine.CAP_LABEL).filter(([, l]) => panel.specs.has(l)).map(([id]) => id));
+      P.topics = BuyerEngine.TOPICS.filter(t => ids.has(t.id) || (t.tags || []).some(id => ids.has(id))).map(t => Object.assign({}, t, { fromCap: true }));
+    }
     return P;
   }
   function panelState(skip) {
@@ -3210,6 +3219,11 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
     if (qc.length) { const t = el("span", "tag-chk", qc.some(q => q[0] === "acq") ? "Acquired?" : qc.some(q => q[0] === "web") ? "Site down" : "Check"); t.title = qc.map(q => q[1]).join("\n"); nm.append(t); }
     txt.append(nm, one("dm", r.d || "")); who.append(txt); c1.append(who);
     const c2 = el("td"); if (r.c) c2.append(catPill(r.c));
+    if (x.fit != null) {     // priority in this sector: High = in the business, Medium = a real practice, Low = a mention
+      const pr = x.fit >= 70 ? ["High", "h"] : x.fit >= 50 ? ["Medium", "m"] : ["Low", "l"];
+      const pc = el("span", "prio prio-" + pr[1], pr[0]); pc.title = { h: "High: the sector is its business (core, or it bought firms there)", m: "Medium: a real practice in the sector", l: "Low: only mentions the sector" }[pr[1]];
+      c2.append(pc);
+    }
     if (x.fit != null) c2.append(meter(x.fit, "Fit for this search. Core business in the sector counts most, then a real practice (analyst review, a main line of business, companies it owns in the sector), then a website mention. Owning companies in the sector and engaging with us on deals in the sector add to it. Our general deal history doesn't count here: see Deal activity."));
     const c3 = el("td");
     // investors: show what they invest in (their industry focus) rather than a single specialization
