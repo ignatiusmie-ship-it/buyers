@@ -3495,7 +3495,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
       };
       const ul = el("ul", "poc-list");
       list.forEach((c, i) => {
-        const li = el("li", i >= 4 ? "more" : null); if (i >= 4) li.hidden = true;
+        const li = el("li", i >= 4 ? "poc-more" : null); if (i >= 4) li.hidden = true;
         const top = el("div", "poc-h");
         top.append(el("b", null, [c.fn, c.ln].filter(Boolean).join(" ") || "(no name)"));
         if (c.t) top.append(el("span", "poc-t", c.t));
@@ -3509,7 +3509,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
         (c.em || "").split(/[;,]\s*/).filter(Boolean).forEach(e => { const a = el("a", null, e.trim()); a.href = "mailto:" + e.trim(); bits.push(a); });
         if (c.ph) { const tel = (c.ph.match(/\+?[\d][\d\s().-]{6,}\d/) || [""])[0]; if (tel) { const a = el("a", null, c.ph); a.href = "tel:" + tel.replace(/[^\d+]/g, ""); bits.push(a); } else bits.push(el("span", null, c.ph)); }
         if (c.loc) bits.push(el("span", null, c.loc));
-        if (c.li) { const a = el("a", null, "LinkedIn"); a.href = c.li; a.target = "_blank"; a.rel = "noopener"; bits.push(a); }
+        if (c.li) { const a = el("a", null, "LinkedIn"); a.href = /^https?:\/\//i.test(c.li) ? c.li : "https://" + c.li.replace(/^\/+/, ""); a.target = "_blank"; a.rel = "noopener"; bits.push(a); }
         bits.forEach((b, j) => { if (j) line.append(" · "); line.append(b); });
         if (bits.length) li.append(line);
         if (c.src && c.src.length) li.append(el("small", "poc-src", (/list|SIA|page/.test(c.src[0]) ? "From " : "Used on ") + c.src.slice(0, 5).join(", ") + (c.src.length > 5 ? ` +${c.src.length - 5}` : "")));
@@ -3517,7 +3517,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
       });
       if (list.length) s.append(ul);
       const bar = el("div", "poc-bar");
-      if (list.length > 4) { const mb = el("button", "linkbtn", `Show all ${list.length}`); mb.type = "button"; mb.onclick = () => { ul.querySelectorAll("li.more").forEach(x => x.hidden = !x.hidden); mb.textContent = ul.querySelector("li.more[hidden]") ? `Show all ${list.length}` : "Show fewer"; }; bar.append(mb); }
+      if (list.length > 4) { const mb = el("button", "linkbtn", `Show all ${list.length}`); mb.type = "button"; mb.onclick = () => { ul.querySelectorAll("li.poc-more").forEach(x => x.hidden = !x.hidden); mb.textContent = ul.querySelector("li.poc-more[hidden]") ? `Show all ${list.length}` : "Show fewer"; }; bar.append(mb); }
       const ab = el("button", "btn sm", "+ Add contact"); ab.type = "button"; ab.onclick = () => { ab.replaceWith(form({}, null)); };
       bar.append(ab); s.append(bar);
     }
@@ -3582,7 +3582,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
       const more = (ul, items, n, label) => {
         if (items.length <= n) return;
         const b = el("button", "linkbtn", `Show all ${items.length} ${label}`); b.type = "button";
-        b.onclick = () => { ul.querySelectorAll("li.more").forEach(li => li.hidden = !li.hidden); const open = !ul.querySelector("li.more[hidden]"); b.textContent = open ? "Show fewer" : `Show all ${items.length} ${label}`; };
+        b.onclick = () => { ul.querySelectorAll("li.poc-more").forEach(li => li.hidden = !li.hidden); const open = !ul.querySelector("li.poc-more[hidden]"); b.textContent = open ? "Show fewer" : `Show all ${items.length} ${label}`; };
         ul.after(b);
       };
       const link = (x, li) => { if (x.url) { const a = el("a", null, "article"); a.href = x.url; a.target = "_blank"; a.rel = "noopener"; li.append(" ", a); } };
@@ -3624,7 +3624,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
         ul.append(li);
       });
       s.append(ul);
-      if (r.er.length > 2) { const b = el("button", "linkbtn", `Show all ${r.er.length}`); b.type = "button"; b.onclick = () => { ul.querySelectorAll("li.more").forEach(li => li.hidden = !li.hidden); b.textContent = ul.querySelector("li.more[hidden]") ? `Show all ${r.er.length}` : "Show fewer"; }; ul.after(b); }
+      if (r.er.length > 2) { const b = el("button", "linkbtn", `Show all ${r.er.length}`); b.type = "button"; b.onclick = () => { ul.querySelectorAll("li.poc-more").forEach(li => li.hidden = !li.hidden); b.textContent = ul.querySelector("li.poc-more[hidden]") ? `Show all ${r.er.length}` : "Show fewer"; }; ul.after(b); }
     }
     // 2c. what industry reports say about it as a buyer (deals, platforms it backs, buyer lists, analyst ratings)
     const MI_TOPIC = { sap: "SAP" }, MI_ORDER = { buy: 0, pe: 1, platform: 2, active: 3, rated: 4 };
