@@ -3161,11 +3161,6 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
     nm.append(el("span", "nmt", r.n)); nm.title = r.n;
     if (r.u) { const t = el("span", "tag-new", r.u.s === "added" ? "New" : "Updated"); t.title = `${r.u.s === "added" ? "Added" : "Updated"} by import on ${r.u.at.slice(0, 10)} from ${r.u.f}`; nm.append(t); }
     if (r.aq) { const t = el("span", "tag-aq", "Buying staffing"); t.title = aqLine(r.aq); nm.append(t); }
-    for (const [k, u] of Object.entries(r.bu || {})) {
-      const t = el("span", "tag-bu" + (u.pri === "High" ? " hi" : ""), `${k}${u.pri ? ": " + u.pri : ""}`);
-      const w = u.rows[0]; t.title = `${u.label || k} buyer universe${u.pri ? ", " + u.pri.toLowerCase() + " priority" : ""}${w.grp ? ". " + w.grp : ""}${w.why ? "\n" + w.why : ""}`;
-      nm.append(t);
-    }
     const sapWhy = BuyerEngine.miWhy(r, "sap");
     if (sapWhy) { const t = el("span", "tag-aq", "Buying SAP"); t.title = sapWhy; nm.append(t); }
     const qc = (r.qc || []).filter(q => q[0] !== "fix");
@@ -3625,7 +3620,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
       if (k >= 8) o.ioi++;
     }
     // norms: median meeting rate on past mandates with real outreach, and IOIs per meeting overall
-    const past = Object.keys(by).filter(p => DEALS[p] && !DEALS[p].live && by[p].out >= 50);
+    const past = Object.keys(by).filter(p => DEALS[p] && !DEALS[p].live && !DEALS[p].upcoming && by[p].out >= 50);
     const med = a => { a = a.slice().sort((x, y) => x - y); return a.length ? a[a.length >> 1] : 0; };
     const sum = f => past.reduce((n, p) => n + f(by[p]), 0);
     const norm = {
@@ -3708,6 +3703,12 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
   }
   function setGap(g, k) {
     const D = DEALS[k] || {};
+    if (D.upcoming) {   // not launched yet: the buyer list being built
+      const n = data.filter(r => r.pj && r.pj[k]).length, hi = data.filter(r => r.bu && r.bu[k] && r.bu[k].pri === "High").length;
+      g.className = "mg past";
+      g.textContent = n ? `${plural(n, "buyer")} on the list${hi ? `, ${fmtN(hi)} high priority` : ""}` : "No buyer list yet";
+      return;
+    }
     if (!D.live) {      // past mandate: how far it got
       const S = projects.includes(k) && procAll().by[k];
       g.className = "mg past";
@@ -3759,14 +3760,16 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
           const g = el("span", "mg"); setGap(g, k);
           const nm = el("span", "mn", mandName(k));
           if (D.live) nm.append(el("span", "live-tag", "Live, " + ageOf(D)));
+          else if (D.upcoming) nm.append(el("span", "live-tag", "Upcoming"));
           b.append(nm, el("span", "mt", D.title || ""), g);
-          b.onclick = () => { deal.key = k; deal.D = clone(D); deal.tab = D.live ? liveDefaultTab(k) : "rec"; renderDealSide(); runDeal(); $("dealMain").scrollIntoView({ block: "start" }); };
+          b.onclick = () => { deal.key = k; deal.D = clone(D); deal.tab = D.live ? liveDefaultTab(k) : D.upcoming ? "add" : "rec"; renderDealSide(); runDeal(); $("dealMain").scrollIntoView({ block: "start" }); };
           list.append(b);
         });
         side.append(list);
       };
       group("Live mandates", keys.filter(k => DEALS[k].live).sort((a, b) => (DEALS[b].started || "").localeCompare(DEALS[a].started || "")));
-      group("Past mandates", keys.filter(k => !DEALS[k].live), "how far each got; their outcomes feed the scores");
+      group("Upcoming mandates", keys.filter(k => DEALS[k].upcoming), "buyer list being built");
+      group("Past mandates", keys.filter(k => !DEALS[k].live && !DEALS[k].upcoming), "how far each got; their outcomes feed the scores");
       return;
     }
     const back = el("button", "backlink", "All mandates"); back.type = "button";
@@ -4049,6 +4052,38 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
         nx.append(b);
       });
       main.append(nx);
+    } else if (deal.D.upcoming && dealProject()) {
+      // not launched yet: is the list complete, and who on it goes first
+      const p = dealProject(), res = deal.res;
+      const onList = data.filter(r => r.pj && r.pj[p]).length;
+      const hi = data.filter(r => r.bu && r.bu[p] && r.bu[p].pri === "High").length;
+      const st = el("div", "facts live");
+      [["Status", "Upcoming", "not launched"], ["On the list", fmtN(onList), hi ? fmtN(hi) + " high priority" : ""]]
+        .forEach(([k, v, sub]) => { const f = el("div"); f.append(el("span", null, k), el("b", null, v)); if (sub) f.append(el("small", null, sub)); st.append(f); });
+      main.append(st);
+      const UP_TABS = ACT_TABS.filter(t => t[0] !== "follow");
+      const actN = UP_TABS.map(t => res.filter(x => !x.dnc && t[2](x)).length);
+      const strong = res.filter(x => x.score >= 45 && !x.dnc), inList = strong.filter(x => x.here).length;
+      const box = el("div", "dl-read"); box.append(el("h2", null, "What this means"));
+      const ul = el("ul");
+      ul.append(el("li", null, `${plural(strong.length, "buyer")} score as strong fits (45+) for a deal like this; ${fmtN(inList)} of them are already on the ${p} list.`));
+      if (actN[0]) ul.append(el("li", null, `${plural(actN[0], "strong fit")} ${actN[0] === 1 ? "is" : "are"} not on the list yet: check them before launch (Add to the list).`));
+      const sc = new Map(res.map(x => [x.r, x.score]));
+      const weakR = data.filter(r => r.pj && r.pj[p] && (sc.get(r) || 0) < 25), weak = weakR.length;
+      if (weak) {
+        const by = {}; weakR.forEach(r => { const k = BuyerEngine.INVESTOR[r.c] ? "investors" : (r.sp || "unclassified").toLowerCase(); by[k] = (by[k] || 0) + 1; });
+        const top = Object.entries(by).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, n]) => `${k} (${fmtN(n)})`).join(", ");
+        ul.append(el("li", null, `${plural(weak, "buyer")} on the list ${weak === 1 ? "scores" : "score"} under 25 on paper, mostly ${top}. The scores read capabilities built for tech services, so industrial, A&D and engineering buyers come out low; the deal team's rationale is in each buyer's panel.`));
+      }
+      box.append(ul); main.append(box);
+      const nx = el("div", "nextact");
+      UP_TABS.forEach(([k, l, f, d], i) => {
+        const b = el("button", "na" + (deal.tab === k ? " on" : "")); b.type = "button";
+        b.append(el("b", null, fmtN(actN[i])), el("span", "l", l), el("span", "d", d));
+        b.onclick = () => { deal.tab = k; deal.n = 150; renderDealMain(); };
+        nx.append(b);
+      });
+      main.append(nx);
     }
     const lab = o => Object.entries(o || {}).sort((a, b) => b[1] - a[1]).map(([id]) => capLab(id)).join(", ");
     const dna = el("p", "dna");
@@ -4057,7 +4092,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
     if (dna.childNodes.length) { dna.append("."); main.append(dna); }
     const p = dealProject(), res = deal.res;
     const strong = res.filter(x => x.score >= 45);
-    if (!deal.D.live) {
+    if (!deal.D.live && !deal.D.upcoming) {
       const sInv = strong.filter(x => BuyerEngine.INVESTOR[x.r.c]).length;
       const lines = [`${plural(strong.length, "buyer")} score as strong fits (45+) for a deal like this: ${fmtN(strong.length - sInv)} strategic, ${fmtN(sInv)} investors.`];
       if (p) {
