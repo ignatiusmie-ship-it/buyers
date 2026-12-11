@@ -1751,7 +1751,8 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
         }
         if (!ev) ev = 1;
         // a sector search shows real players; buyers that only mention it wait behind "show them"
-        if (panel.weak === false && ev < 2) { stats.weak++; continue; }
+        // capabilities with no topic of their own (partners, niches, industries) have only these signals: keep the mentions, ranked Low
+        if (panel.weak === false && ev < 2 && !P.topics.every(t => t.keepMentions)) { stats.weak++; continue; }
         kind = inv ? "inv" : ["SaaS", "Software", "Hardware"].includes(r.m) || r.sg === "Product" ? "prod" : r.m === "Services" || /service/i.test(r.sg || "") ? "svc" : "other";
         stats[kind === "inv" ? "other" : kind]++;
         if (panel.kind && kind !== panel.kind) continue;
@@ -2310,6 +2311,9 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
     if (!P.topics.length && panel.specs.size) {
       const ids = new Set(Object.entries(BuyerEngine.CAP_LABEL).filter(([, l]) => panel.specs.has(l)).map(([id]) => id));
       P.topics = BuyerEngine.TOPICS.filter(t => ids.has(t.id) || (t.tags || []).some(id => ids.has(id))).map(t => Object.assign({}, t, { fromCap: true }));
+      // capabilities with no search topic of their own (industries, niches, technology partners): rank on the capability tag itself
+      for (const id of ids) if (!P.topics.some(t => t.id === id || t.tags.includes(id)))
+        P.topics.push({ id, label: BuyerEngine.CAP_LABEL[id], specs: [], tags: [id], related: [], text: [], textN: [], fromCap: true, keepMentions: true });
     }
     return P;
   }
