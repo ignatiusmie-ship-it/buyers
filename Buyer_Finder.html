@@ -282,6 +282,9 @@ dialog.up.deal .up-body { display: grid; grid-template-columns: 320px minmax(0, 
 .mi-list { margin: 0; padding-left: 18px; }
 .tag-bu { display: inline-block; margin-left: 6px; font-size: 11px; font-weight: 600; color: var(--muted); border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; vertical-align: 1px; }
 .tag-bu.hi { color: var(--accent); border-color: var(--accent-line); }
+.nd-list li { margin: 6px 0; }
+.nd-list li .d { display: block; color: var(--muted); font-size: 12px; margin-top: 2px; }
+.nd-list .er-t { white-space: pre-line; }
 .bu-sep { border: 0; border-top: 1px dashed var(--line); margin: 10px 0; }
 .mi-list li { margin: 4px 0; }
 .mi-list small { color: var(--muted); }
@@ -1453,7 +1456,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
       r._name = norm(r.n);
       r._dom = (r.d || "").toLowerCase();
       r._secind = " " + norm((r.sec || "") + " " + (r.ind || "")) + " ";
-      r._text = " " + norm([r.n, r.d, r.p, r.sp, r.ind, r.sec, r.tx].filter(Boolean).join(" | ")) + " ";
+      r._text = " " + norm([r.n, r.d, r.p, r.sp, r.ind, r.sec, r.tx, ...(r.nd || []).filter(x => x.k === "buy").map(x => x.tg)].filter(Boolean).join(" | ")) + " ";
       Engine.prepCaps(r);
       dealStats(r);
       if (r.co) countries.add(r.co);
@@ -1639,7 +1642,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
       // manual filters from the panel
       if (panel.countries && panel.countries.size && !panel.countries.has(r.co || "(blank)")) continue;
       if (panel.own && panel.own.size && !panel.own.has(r.o || "(blank)")) continue;
-      if (panel.intent && panel.intent.size && !((panel.intent.has("sia") && r.aq) || (panel.intent.has("sap") && (r.mi || []).some(m => m.tp === "sap" && MI_RANK[m.k])) || [...panel.intent].some(v => { const m = /^bu:([^:]+)(?::(\w+))?$/.exec(v); return m && r.bu && r.bu[m[1]] && (!m[2] || r.bu[m[1]].pri === m[2]); }))) continue;
+      if (panel.intent && panel.intent.size && !((panel.intent.has("sia") && r.aq) || (panel.intent.has("sap") && (r.mi || []).some(m => m.tp === "sap" && MI_RANK[m.k])) || (panel.intent.has("news12") && ndBuys(r, 12).length) || [...panel.intent].some(v => { const m = /^bu:([^:]+)(?::(\w+))?$/.exec(v); return m && r.bu && r.bu[m[1]] && (!m[2] || r.bu[m[1]].pri === m[2]); }))) continue;
       if (panel.cats && panel.cats.size && !panel.cats.has(r.c || "(blank)")) continue;
       if (panel.models && panel.models.size && !panel.models.has(r.m === "Software" ? "SaaS" : r.m || "(blank)")) continue;
       if (panel.specs && panel.specs.size) {
@@ -1679,6 +1682,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
         for (const tp of P.topics) {
           // named by an industry report as a buyer in this ecosystem: in, whatever its own tags say
           if (miWhy(r, tp.id)) { t = Math.max(t, 95); tier = 3; }
+          const nw0 = r.nd && ndWhy(r, tp.id); if (nw0) { t = Math.max(t, nw0.k === "buy" ? 95 : 85); tier = 3; }
           if (tp.models && tp.models.includes(r.m) && !t) { t = Math.max(t, 45); why.push("Model: " + r.m); tier = Math.max(tier, 2); }
           if (r.c === "PE" || r.c === "Holding") {
             const secHit = tp.textN.find(([, k]) => r._secind.includes(k));
@@ -1701,6 +1705,8 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
           // it told the market it's buying staffing firms: the strongest reason there is
           if (r.aq && tp.tags.some(id => id === "staff" || id === "itstf")) { lvl(3, aqWhy(r.aq)); acqIn = true; }
           // an industry report names it as a buyer in this ecosystem (e.g. SAP: Houlihan Lokey, Equiteq)
+          const nw = r.nd && ndWhy(r, tp.id);
+          if (nw) { if (nw.k === "buy") { lvl(3, nw.t); acqIn = true; } else lvl(2, nw.t); }
           const mi = miWhy(r, tp.id);
           // a deal it did (or a platform it backs) counts as acquisitive; being on a named list doesn't
           if (mi) { lvl(3, mi); if ((r.mi || []).some(m => m.tp === tp.id && m.k !== "active" && m.k !== "rated")) acqIn = true; }
@@ -2039,6 +2045,12 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
         aqPts = segHit ? 0.12 : 0.06;
         why.unshift(aqWhy(r.aq));
       }
+      // bought a company like this one recently (news): the deal's main capabilities and markets vs the topics of its acquisitions
+      if (r.nd) {
+        const want = new Set([...Object.entries(caps), ...Object.entries(verts)].filter(([, w]) => w >= 0.5).map(([id]) => id));
+        const hit = ndBuys(r, 36).find(x => (x.tp || []).some(t => { const T = TOPICS.find(y => y.id === t); return T && !ND_GENERIC.has(t) && T.tags.some(id => want.has(id)); }));
+        if (hit) { aqPts += 0.06; why.unshift(`Bought ${hit.tg}${hit.dt ? " in " + ndMon(hit.dt) : ""}, a similar business (news)`); }
+      }
       if ((eco.p_sap || 0) >= 0.5) {
         const mw = miWhy(r, "sap");
         if (mw) { const deal = (r.mi || []).some(m => m.tp === "sap" && (m.k === "buy" || m.k === "pe")); aqPts += deal ? 0.1 : 0.05; why.unshift(mw); }
@@ -2124,6 +2136,28 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
     return `${t} (${src})`;
   };
   Engine.miWhy = miWhy;
+  // ---- news deals (r.nd): acquisitions it made and rounds it led, each tagged with search topics
+  const ND_GENERIC = new Set(["saas", "ai", "itsvc", "soft"]);
+  const ndMon = dt => { const m = /^(\d{4})-(\d{2})/.exec(dt || ""); return m ? ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][+m[2] - 1] + " " + m[1] : ""; };
+  const ndAge = dt => { const m = /^(\d{4})-(\d{2})/.exec(dt || ""); if (!m) return 99; const n = new Date(); return (n.getFullYear() - +m[1]) * 12 + n.getMonth() + 1 - +m[2]; };
+  const ndBuys = (r, months) => (r.nd || []).filter(x => x.k === "buy" && ndAge(x.dt) <= (months || 36));
+  // the evidence line for a topic: its latest acquisition there, or a round it led
+  const ndWhy = (r, tp) => {
+    const b = ndBuys(r).filter(x => (x.tp || []).includes(tp));
+    if (b.length) return { k: "buy", t: `Bought ${b[0].tg}${b[0].dt ? " in " + ndMon(b[0].dt) : ""}${b.length > 1 ? ` and ${b.length - 1} more` : ""} (news)` };
+    const l = (r.nd || []).filter(x => x.k === "inv" && x.role === "lead" && ndAge(x.dt) <= 24 && (x.tp || []).includes(tp));
+    if (l.length) return { k: "lead", t: `Led ${l[0].tg}'s ${l[0].round || "round"}${l[0].dt ? " in " + ndMon(l[0].dt) : ""}${l.length > 1 ? ` (+${l.length - 1} more)` : ""} (news)` };
+    return null;
+  };
+  // what it has been buying lately, in one label: the most frequent specific topic of its last 24 months of deals
+  const ndBuying = r => {
+    const c = {}; ndBuys(r, 24).forEach(x => { const ids = (x.tp || []).filter(t => !ND_GENERIC.has(t)); (ids.length ? ids : (x.tp || []).slice(0, 1)).forEach(t => c[t] = (c[t] || 0) + 1); });
+    const top = Object.entries(c).sort((a, b) => b[1] - a[1])[0];
+    if (!top) return ndBuys(r, 24).length ? { label: null, n: ndBuys(r, 24).length } : null;
+    const T = TOPICS.find(t => t.id === top[0]);
+    return { id: top[0], label: T ? T.label : top[0], n: ndBuys(r, 24).length };
+  };
+  Engine.ndWhy = ndWhy; Engine.ndBuying = ndBuying; Engine.ndBuys = ndBuys; Engine.ndMon = ndMon; Engine.ndAge = ndAge;
   Engine.TOPICS = TOPICS; Engine.dealStats = dealStats; Engine.stageRank = stageRank; Engine.stageOrder = stageOrder; Engine.stageCat = stageCat; Engine.STAGE_CATS = STAGE_CATS; Engine.RANK_NAME = RANK_NAME; Engine.norm = norm;
   if (typeof module !== "undefined") module.exports = Engine; else root.BuyerEngine = Engine;
 })(this);
@@ -2546,6 +2580,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
     else if (key === "intent") base.forEach(x => {
       if (x.r.aq) m.set("sia", (m.get("sia") || 0) + 1);
       if (BuyerEngine.miWhy(x.r, "sap")) m.set("sap", (m.get("sap") || 0) + 1);
+      if (x.r.nd && BuyerEngine.ndBuys(x.r, 12).length) m.set("news12", (m.get("news12") || 0) + 1);
       for (const [k, u] of Object.entries(x.r.bu || {})) { m.set("bu:" + k, (m.get("bu:" + k) || 0) + 1); if (u.pri === "High") m.set("bu:" + k + ":High", (m.get("bu:" + k + ":High") || 0) + 1); }
     });
     else base.forEach(x => { const v = x.r[field] || "(blank)"; m.set(v, (m.get(v) || 0) + 1); });
@@ -2587,6 +2622,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
       const ic = facetCounts("intent");
       list.append(optRow("intent", "sia", "Looking to buy staffing firms (SIA survey, June 2025)", ic.get("sia") || 0));
       list.append(optRow("intent", "sap", "Buying SAP firms (Houlihan Lokey, Equiteq)", ic.get("sap") || 0));
+      list.append(optRow("intent", "news12", "Made an acquisition in the last 12 months (news)", ic.get("news12") || 0));
       const BU = new Map(); for (const r of data) for (const [k, u] of Object.entries(r.bu || {})) BU.set(k, u.label || k);
       if (BU.size) {
         list.append(el("div", "pop-sub", "Deal buyer lists"));
@@ -3161,6 +3197,12 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
     nm.append(el("span", "nmt", r.n)); nm.title = r.n;
     if (r.u) { const t = el("span", "tag-new", r.u.s === "added" ? "New" : "Updated"); t.title = `${r.u.s === "added" ? "Added" : "Updated"} by import on ${r.u.at.slice(0, 10)} from ${r.u.f}`; nm.append(t); }
     if (r.aq) { const t = el("span", "tag-aq", "Buying staffing"); t.title = aqLine(r.aq); nm.append(t); }
+    const nb = r.nd && BuyerEngine.ndBuying(r);
+    if (nb && !(r.aq && /staff/i.test(nb.label || "")) && !(nb.id === "sap" && BuyerEngine.miWhy(r, "sap"))) {
+      const t = el("span", "tag-aq", nb.label ? "Buying " + (/^(SaaS|Software \/ SaaS)$/.test(nb.label) ? "software" : nb.label.split(" ").map(w => /^[A-Z]{2,}|SaaS|Tech$|^IoT$/.test(w) ? w : w.toLowerCase()).join(" ")) : "Acquisitive");
+      t.title = `${plural(nb.n, "acquisition")} in the last 24 months (news):\n` + BuyerEngine.ndBuys(r, 24).slice(0, 6).map(x => `${BuyerEngine.ndMon(x.dt)}: ${x.tg}${x.seg ? " (" + x.seg + ")" : ""}`).join("\n");
+      nm.append(t);
+    }
     const sapWhy = BuyerEngine.miWhy(r, "sap");
     if (sapWhy) { const t = el("span", "tag-aq", "Buying SAP"); t.title = sapWhy; nm.append(t); }
     const qc = (r.qc || []).filter(q => q[0] !== "fix");
@@ -3420,6 +3462,57 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
         u.deals.forEach(x => ul.append(el("li", null, `${x.target} (${x.announced}): ${x.value}; ${x.revx}; EBITDA ${x.ebitdax}. ${x.process || ""}`)));
         s.append(ul);
       }
+    }
+    // 2b''. deals in the news: what it bought (and paid), rounds it led, latest results
+    if (r.nd && r.nd.length) {
+      const buys = r.nd.filter(x => x.k === "buy"), rounds = r.nd.filter(x => x.k === "inv");
+      const money = (v, cur) => v == null ? "" : cur === "INR cr" ? `₹${fmtN(v)} cr` : v >= 1000 ? `$${(v / 1000).toFixed(1).replace(/\.0$/, "")}B` : `$${fmtN(v)}M`;
+      const more = (ul, items, n, label) => {
+        if (items.length <= n) return;
+        const b = el("button", "linkbtn", `Show all ${items.length} ${label}`); b.type = "button";
+        b.onclick = () => { ul.querySelectorAll("li.more").forEach(li => li.hidden = !li.hidden); const open = !ul.querySelector("li.more[hidden]"); b.textContent = open ? "Show fewer" : `Show all ${items.length} ${label}`; };
+        ul.after(b);
+      };
+      const link = (x, li) => { if (x.url) { const a = el("a", null, "article"); a.href = x.url; a.target = "_blank"; a.rel = "noopener"; li.append(" ", a); } };
+      if (buys.length) {
+        const last12 = buys.filter(x => BuyerEngine.ndAge(x.dt) <= 12).length;
+        const s = sec("Acquisitions in the news", `${plural(buys.length, "deal")}${last12 ? `, ${fmtN(last12)} in the last 12 months` : ""}`);
+        s.classList.add("aq");
+        const ul = el("ul", "mi-list nd-list");
+        buys.forEach((x, i) => {
+          const li = el("li"); if (i >= 8) { li.className = "more"; li.hidden = true; }
+          const facts = [x.loc, x.seg].filter(Boolean).join("; ");
+          const val = [x.ev != null ? "EV " + money(x.ev) : "", x.rx != null ? x.rx + "x revenue" : "", x.ex != null ? x.ex + "x EBITDA" : ""].filter(Boolean).join(", ");
+          li.append(el("b", null, BuyerEngine.ndMon(x.dt) || "Undated"), ` Bought ${x.tg}`, x.first ? ` (first reported ${BuyerEngine.ndMon(x.first)})` : "", facts ? ` (${facts})` : "", val ? `: ${val}` : "", x.via ? `. Backed by ${x.via}` : "", x.note ? `. ${x.note}` : "");
+          link(x, li);
+          if (x.desc) li.append(el("small", "d", x.desc));
+          ul.append(li);
+        });
+        s.append(ul); more(ul, buys, 8, "deals");
+      }
+      if (rounds.length) {
+        const led = rounds.filter(x => x.role === "lead").length;
+        const s = sec("Funding rounds in the news", `${plural(rounds.length, "round")}${led ? `, led ${fmtN(led)}` : ""}`);
+        const ul = el("ul", "mi-list nd-list");
+        rounds.forEach((x, i) => {
+          const li = el("li"); if (i >= 6) { li.className = "more"; li.hidden = true; }
+          li.append(el("b", null, BuyerEngine.ndMon(x.dt) || "Undated"), ` ${x.role === "lead" ? "Led" : "Joined"} ${x.tg}'s ${x.round || "round"}`, x.amt != null ? ` (${money(x.amt, x.cur)})` : "", x.seg ? `; ${x.seg}` : "");
+          link(x, li); ul.append(li);
+        });
+        s.append(ul); more(ul, rounds, 6, "rounds");
+      }
+    }
+    if (r.er && r.er.length) {
+      const s = sec("Latest results (news)", r.er[0].dt ? BuyerEngine.ndMon(r.er[0].dt) : r.er[0].per || "");
+      const ul = el("ul", "mi-list nd-list");
+      r.er.forEach((x, i) => {
+        const li = el("li"); if (i >= 2) { li.className = "more"; li.hidden = true; }
+        li.append(el("b", null, BuyerEngine.ndMon(x.dt) || x.per || ""), " ", el("span", "er-t", x.t));
+        if (x.url) { const a = el("a", null, "source"); a.href = x.url; a.target = "_blank"; a.rel = "noopener"; li.append(" ", a); }
+        ul.append(li);
+      });
+      s.append(ul);
+      if (r.er.length > 2) { const b = el("button", "linkbtn", `Show all ${r.er.length}`); b.type = "button"; b.onclick = () => { ul.querySelectorAll("li.more").forEach(li => li.hidden = !li.hidden); b.textContent = ul.querySelector("li.more[hidden]") ? `Show all ${r.er.length}` : "Show fewer"; }; ul.after(b); }
     }
     // 2c. what industry reports say about it as a buyer (deals, platforms it backs, buyer lists, analyst ratings)
     const MI_TOPIC = { sap: "SAP" }, MI_ORDER = { buy: 0, pe: 1, platform: 2, active: 3, rated: 4 };
