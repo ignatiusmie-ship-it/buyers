@@ -290,6 +290,19 @@ dialog.up.deal .up-body { display: grid; grid-template-columns: 320px minmax(0, 
 .prio-h { color: var(--good); background: var(--good-soft); }
 .prio-m { color: var(--accent); background: var(--accent-soft); }
 .prio-l { color: var(--muted); border: 1px solid var(--line); }
+.poc-list { list-style: none; margin: 0; padding: 0; }
+.poc-list li { padding: 8px 0; border-bottom: 1px solid var(--line); }
+.poc-list li:last-child { border-bottom: 0; }
+.poc-h { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.poc-t { color: var(--muted); }
+.poc-act { margin-left: auto; display: flex; gap: 10px; }
+.poc-l { margin-top: 2px; font-size: 13px; overflow-wrap: anywhere; }
+.poc-src { display: block; color: var(--muted); margin-top: 2px; }
+.poc-bar { display: flex; gap: 12px; align-items: center; margin-top: 8px; }
+.poc-form { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; padding: 8px 0; }
+.poc-form label { display: flex; flex-direction: column; font-size: 12px; color: var(--muted); gap: 3px; }
+.poc-form input { font: inherit; font-size: 13px; color: var(--ink); padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); }
+.poc-form .poc-bar { grid-column: 1 / -1; }
 .bu-sep { border: 0; border-top: 1px dashed var(--line); margin: 10px 0; }
 .mi-list li { margin: 4px 0; }
 .mi-list small { color: var(--muted); }
@@ -3402,6 +3415,11 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
     }
     return sc.sort((a, b) => b[0] - a[0]).slice(0, n).map(x => x[1]);
   }
+  function confirmRemove(btn) {
+    if (btn.dataset.sure) return true;
+    btn.dataset.sure = "1"; btn.textContent = "Click again to remove"; setTimeout(() => { if (btn.isConnected) { delete btn.dataset.sure; btn.textContent = "Remove"; } }, 4000);
+    return false;
+  }
   function openPanel(r) {
     const d = $("panel"); const keepScroll = d._r === r && d.querySelector(".panel-b") ? d.querySelector(".panel-b").scrollTop : 0;
     d.innerHTML = ""; d._r = r;
@@ -3441,6 +3459,67 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
       else if (sx.fit != null) box.append(meter(sx.fit));
       (dx ? [...new Set(dx.why.map(cleanWhy))] : sxWhy).forEach(w => box.append(el("p", null, w)));
       s.append(box);
+    }
+    // 1b. points of contact: everyone we have for this buyer, editable; edits sync like any other change
+    {
+      const POC_F = [["fn", "First name"], ["ln", "Last name"], ["t", "Designation"], ["em", "Email"], ["loc", "Location"], ["li", "LinkedIn page"], ["ph", "Phone number"]];
+      const list = r.poc || [];
+      const s = sec("Points of contact", list.length ? plural(list.length, "contact") : "none yet");
+      s.classList.add("poc-sec");
+      const savePoc = (next, what) => {
+        const k = keyOf(r), prev = { poc: r.poc ? JSON.parse(JSON.stringify(r.poc)) : null, pocx: r.pocx == null ? null : r.pocx };
+        const batch = { id: Date.now(), at: new Date().toISOString(), file: `Contacts: ${what} (${r.n})`, added: 0, updated: 1,
+          ops: [{ k, add: false, set: { poc: next, pocx: 1 }, prev }] };
+        applyOps(batch.ops); batches.push(batch); persist(); afterDataChange();
+        const nr = data[index.get(k)] || r; openPanel(nr);
+        toast(`${what}. ` + (remote && remoteState === "ok" ? "Saving to SharePoint." : "Sign in from File to share it with the team."));
+      };
+      const form = (c, i) => {
+        const f = el("form", "poc-form"); const ins = {};
+        POC_F.forEach(([k, l]) => { const lab = el("label", null, l); const inp = el("input"); inp.value = c[k] || ""; inp.name = k;
+          if (k === "em") inp.type = "text"; if (k === "li") inp.placeholder = "https://www.linkedin.com/in/…"; ins[k] = inp; lab.append(inp); f.append(lab); });
+        const bar = el("div", "poc-bar");
+        const ok = el("button", "btn sm primary", i == null ? "Add contact" : "Save contact"); ok.type = "submit";
+        const cancel = el("button", "btn sm ghost", "Cancel"); cancel.type = "button"; cancel.onclick = () => openPanel(r);
+        bar.append(ok, cancel); f.append(bar);
+        f.onsubmit = ev => {
+          ev.preventDefault();
+          const nc = Object.assign({}, c); POC_F.forEach(([k]) => { const v = ins[k].value.trim(); if (v) nc[k] = v; else delete nc[k]; });
+          if (!nc.fn && !nc.ln && !nc.em) { toast("Add at least a name or an email"); return; }
+          if (nc.li && !/^https?:/i.test(nc.li)) nc.li = "https://" + nc.li;
+          if (!nc.src) nc.src = ["Added in the page"];
+          const next = list.slice(); if (i == null) next.unshift(nc); else next[i] = nc;
+          savePoc(next, i == null ? "Contact added" : "Contact updated");
+        };
+        return f;
+      };
+      const ul = el("ul", "poc-list");
+      list.forEach((c, i) => {
+        const li = el("li", i >= 4 ? "more" : null); if (i >= 4) li.hidden = true;
+        const top = el("div", "poc-h");
+        top.append(el("b", null, [c.fn, c.ln].filter(Boolean).join(" ") || "(no name)"));
+        if (c.t) top.append(el("span", "poc-t", c.t));
+        const acts = el("span", "poc-act");
+        const eb = el("button", "linkbtn", "Edit"); eb.type = "button"; eb.onclick = () => li.replaceChildren(form(c, i));
+        const rb = el("button", "linkbtn", "Remove"); rb.type = "button";
+        rb.onclick = () => { if (confirmRemove(rb)) savePoc(list.filter((_, j) => j !== i), "Contact removed"); };
+        acts.append(eb, rb); top.append(acts); li.append(top);
+        const line = el("div", "poc-l");
+        const bits = [];
+        (c.em || "").split(/[;,]\s*/).filter(Boolean).forEach(e => { const a = el("a", null, e.trim()); a.href = "mailto:" + e.trim(); bits.push(a); });
+        if (c.ph) { const tel = (c.ph.match(/\+?[\d][\d\s().-]{6,}\d/) || [""])[0]; if (tel) { const a = el("a", null, c.ph); a.href = "tel:" + tel.replace(/[^\d+]/g, ""); bits.push(a); } else bits.push(el("span", null, c.ph)); }
+        if (c.loc) bits.push(el("span", null, c.loc));
+        if (c.li) { const a = el("a", null, "LinkedIn"); a.href = c.li; a.target = "_blank"; a.rel = "noopener"; bits.push(a); }
+        bits.forEach((b, j) => { if (j) line.append(" · "); line.append(b); });
+        if (bits.length) li.append(line);
+        if (c.src && c.src.length) li.append(el("small", "poc-src", (/list|SIA|page/.test(c.src[0]) ? "From " : "Used on ") + c.src.slice(0, 5).join(", ") + (c.src.length > 5 ? ` +${c.src.length - 5}` : "")));
+        ul.append(li);
+      });
+      if (list.length) s.append(ul);
+      const bar = el("div", "poc-bar");
+      if (list.length > 4) { const mb = el("button", "linkbtn", `Show all ${list.length}`); mb.type = "button"; mb.onclick = () => { ul.querySelectorAll("li.more").forEach(x => x.hidden = !x.hidden); mb.textContent = ul.querySelector("li.more[hidden]") ? `Show all ${list.length}` : "Show fewer"; }; bar.append(mb); }
+      const ab = el("button", "btn sm", "+ Add contact"); ab.type = "button"; ab.onclick = () => { ab.replaceWith(form({}, null)); };
+      bar.append(ab); s.append(bar);
     }
     // 2. what it does
     const alsoTxt = Object.entries(r.cp || {}).filter(([id]) => !(r._caps && (r._caps.get(id) || "").includes("p")) && (inv || (BuyerEngine.CAP_GROUP[id] || "cap") === "cap"))
@@ -4311,11 +4390,13 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
   function exportCsv(rows, tag) {
     const H = ["Company Name", "Domain Name", "City", "State", "Country", "Emp Size", "Revenue ($) Mn", "Ownership", "Category", "Parent Company", "Business Segment",
       "Business Model", "Specialization", "Industry Focus", "Sectors of Interest", "Min. Revenue ($M)", "Max. Revenue ($M)", "Min. EBITDA ($M)", "Max. EBITDA ($M)",
-      "Transaction Type", "Geography", "Also does", "Projects", "Why it matched"];
+      "Transaction Type", "Geography", "Also does", "Projects", "Why it matched",
+      ...[1, 2, 3].flatMap(i => ["First Name", "Last Name", "Designation", "Email", "Location", "LinkedIn Page", "Phone Number"].map(f => `POC ${i} ${f}`)), "Other POCs"];
     const K = ["n", "d", "ci", "st", "co", "e", "r", "o", "c", "p", "sg", "m", "sp", "ind", "sec", "rmin", "rmax", "emin", "emax", "tx", "geo"];
     const q = v => { v = v == null ? "" : String(v); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
     const lines = [H.map(q).join(",")];
-    rows.forEach(x => lines.push([...K.map(k => x.r[k]), alsoLabels(x.r).join("; "), Object.entries(x.r.pj || {}).map(([p, s]) => p + ": " + s).join("; "), x.why.join("; ")].map(q).join(",")));
+    const pocCols = r => { const ps = r.poc || []; return [...[0, 1, 2].flatMap(i => ["fn", "ln", "t", "em", "loc", "li", "ph"].map(f => (ps[i] || {})[f] || "")), ps.length > 3 ? ps.length - 3 : ""]; };
+    rows.forEach(x => lines.push([...K.map(k => x.r[k]), alsoLabels(x.r).join("; "), Object.entries(x.r.pj || {}).map(([p, s]) => p + ": " + s).join("; "), x.why.join("; "), ...pocCols(x.r)].map(q).join(",")));
     const name = "buyers-" + (tag || $("q").value.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 40) || "all") + ".csv";
     saveFile(name, new Blob(["﻿" + lines.join("\n")], { type: "text/csv" }));
   }
