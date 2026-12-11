@@ -3221,7 +3221,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
     else if (also.length) { const inv = BuyerEngine.INVESTOR[r.c]; c3.append(one("dm also", (inv ? "Invests in " : "Also ") + also.slice(0, 3).join(", ") + (also.length > 3 ? " +" + (also.length - 3) : ""), (inv ? "Invests in: " : "Also does: ") + also.join(", "))); }
     else if (r.m && r.m !== "Private Equity") c3.append(one("dm", r.m));
     const c4 = el("td"); c4.append(one("", loc(r)));
-    const c5 = el("td", "num", fmtN(r.e)); const c6 = el("td", "num", fmtN(r.r));
+    const c5 = el("td", "num", r.c === "PE" ? "" : fmtN(r.e)); const c6 = el("td", "num", fmtN(r.r));
     const c7 = el("td"); if (r.p) c7.append(one("", r.p));
     const c8 = el("td");
     const fp = shownProjects(r);
@@ -3330,7 +3330,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
     });
     if (ps.length > 2) st.append(el("div", "dm", `+${ps.length - 2} more projects at this stage`));
     c.append(st);
-    const foot = [loc(r), r.e ? `${fmtN(r.e)} employees` : "", money(r.r)].filter(Boolean);
+    const foot = [loc(r), r.e && r.c !== "PE" ? `${fmtN(r.e)} employees` : "", money(r.r)].filter(Boolean);
     if (foot.length) { const f = el("div", "card-f"); foot.forEach(t => f.append(el("span", null, t))); c.append(f); }
     c.onclick = () => openPanel(r);
     return c;
@@ -3389,7 +3389,11 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
     const x = el("button", "btn sm ghost x", "Close"); x.type = "button"; x.onclick = closePanel;
     row.append(t, x); head.append(row);
     const stats = el("div", "stats");
-    [["Employees", fmtN(r.e) || "—"], ["Revenue", r.r != null ? "$" + fmtN(r.r) + "M" : "—"], ["Headquarters", [r.st || r.ci, r.co].filter(Boolean).join(", ") || "—"], ["Our projects", fmtN(r._pc) || "0"]]
+    const rngM = (a, b) => a != null && b != null ? `$${fmtN(a)}–${fmtN(b)}M` : a != null ? `$${fmtN(a)}M+` : `up to $${fmtN(b)}M`;
+    const firstStat = r.c === "PE"   // for a PE firm, the deal size it targets instead of its own headcount
+      ? (r.emin != null || r.emax != null ? ["Target EBITDA", rngM(r.emin, r.emax)] : r.rmin != null || r.rmax != null ? ["Target revenue", rngM(r.rmin, r.rmax)] : ["Target size", "—"])
+      : ["Employees", fmtN(r.e) || "—"];
+    [firstStat, ["Revenue", r.r != null ? "$" + fmtN(r.r) + "M" : "—"], ["Headquarters", [r.st || r.ci, r.co].filter(Boolean).join(", ") || "—"], ["Our projects", fmtN(r._pc) || "0"]]
       .forEach(([k, v]) => { const s = el("div"); s.append(el("span", null, k), el("b", null, v)); s.title = v; stats.append(s); });
     head.append(stats); d.append(head);
     const body = el("div", "panel-b");
