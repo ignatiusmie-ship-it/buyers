@@ -276,6 +276,12 @@ dialog.up.deal .up-body { display: grid; grid-template-columns: 320px minmax(0, 
 .qc-t { width: 100%; border-collapse: collapse; font-size: 13px; } .qc-t td { padding: 7px 8px; border-top: 1px solid var(--line, #e6e6e6); vertical-align: top; } .qc-t td:first-child { width: 30%; }
 .qc-tag { display: inline-block; white-space: nowrap; font-size: 11px; font-weight: 600; border-radius: 4px; padding: 1px 6px; background: var(--brass-soft); color: var(--brass); }
 .qc-tag.qc-fix { background: var(--good-soft); color: var(--good); } .qc-tag.qc-web, .qc-tag.qc-acq { background: var(--bad-soft); color: var(--bad); }
+.tag-aq { display: inline-block; margin-left: 6px; font-size: 11px; font-weight: 600; color: var(--accent); background: var(--accent-soft); border-radius: 4px; padding: 1px 6px; vertical-align: 1px; }
+.sec.aq { border-left: 3px solid var(--accent); padding-left: 12px; }
+.sec.aq a { color: inherit; }
+.mi-list { margin: 0; padding-left: 18px; }
+.mi-list li { margin: 4px 0; }
+.mi-list small { color: var(--muted); }
 .tag-new { display: inline-block; margin-left: 6px; font-size: 11px; font-weight: 600; color: var(--good); background: var(--good-soft); border-radius: 4px; padding: 1px 6px; vertical-align: 1px; }
 .pill { display: inline-block; font-size: 12px; font-weight: 600; border-radius: 5px; padding: 1px 7px; white-space: nowrap; background: var(--surface-2); color: var(--muted); border: 1px solid var(--line); }
 .pill.c-SB { background: var(--accent-soft); color: var(--accent); border-color: transparent; }
@@ -1156,7 +1162,11 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
     { id: "vsoft", label: "Vertical Software", specs: ["Vertical Software"], related: ["Software / SaaS"],
       terms: ["vertical software", "vertical saas", "vms", "vertical market software"], text: ["vertical software", "vertical saas", "govtech"] },
     { id: "erp", label: "ERP", specs: ["ERP"], related: ["Digital Transformation", "IT Services", "Consulting"],
-      terms: ["erp", "sap", "oracle", "netsuite", "dynamics", "microsoft dynamics", "acumatica", "epicor", "infor", "s/4hana", "s4hana"], text: ["erp", "sap", "netsuite", "oracle", "dynamics"] },
+      terms: ["erp", "oracle", "netsuite", "dynamics", "microsoft dynamics", "acumatica", "epicor", "infor"], text: ["erp", "netsuite", "oracle", "dynamics"] },
+    // SAP on its own: the SAP partner ecosystem (consultancies, integrators, managed SAP), not ERP in general
+    { id: "sap", label: "SAP", specs: [], tags: ["p_sap"], related: ["ERP"],
+      terms: ["sap", "sap partner", "sap partners", "sap consulting", "sap consultancy", "sap services", "sap ecosystem", "s/4hana", "s4hana", "s/4", "successfactors", "sap ariba", "rise with sap", "sap btp"],
+      text: ["sap", "s/4hana", "successfactors"] },
     { id: "crm", label: "CRM", specs: ["CRM"], related: ["MarTech / AdTech", "Digital Experience & Commerce"],
       terms: ["crm", "salesforce", "hubspot", "customer engagement"], text: ["crm", "salesforce", "hubspot"] },
     { id: "itsm", label: "ITSM / Workflow", specs: ["ITSM / Workflow"], related: ["Automation / Low-Code"],
@@ -1626,6 +1636,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
       // manual filters from the panel
       if (panel.countries && panel.countries.size && !panel.countries.has(r.co || "(blank)")) continue;
       if (panel.own && panel.own.size && !panel.own.has(r.o || "(blank)")) continue;
+      if (panel.intent && panel.intent.size && !((panel.intent.has("sia") && r.aq) || (panel.intent.has("sap") && (r.mi || []).some(m => m.tp === "sap" && MI_RANK[m.k])))) continue;
       if (panel.cats && panel.cats.size && !panel.cats.has(r.c || "(blank)")) continue;
       if (panel.models && panel.models.size && !panel.models.has(r.m === "Software" ? "SaaS" : r.m || "(blank)")) continue;
       if (panel.specs && panel.specs.size) {
@@ -1663,6 +1674,8 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
           if (!t && relSpecs.has(r.sp)) { t = 35; why.push("Related: " + r.sp); tier = 1; }
         }
         for (const tp of P.topics) {
+          // named by an industry report as a buyer in this ecosystem: in, whatever its own tags say
+          if (miWhy(r, tp.id)) { t = Math.max(t, 95); tier = 3; }
           if (tp.models && tp.models.includes(r.m) && !t) { t = Math.max(t, 45); why.push("Model: " + r.m); tier = Math.max(tier, 2); }
           if (r.c === "PE" || r.c === "Holding") {
             const secHit = tp.textN.find(([, k]) => r._secind.includes(k));
@@ -1682,6 +1695,14 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
         for (const tp of P.topics) {
           const label = tp.label || CAP_LABEL[tp.tags[0]] || "this sector";
           const lvl = (n, w) => { if (n > ev) { ev = n; evWhy = w; evTag = tp.tags[0]; } };
+          // it told the market it's buying staffing firms: the strongest reason there is
+          if (r.aq && tp.tags.some(id => id === "staff" || id === "itstf")) { lvl(3, aqWhy(r.aq)); acqIn = true; }
+          // an industry report names it as a buyer in this ecosystem (e.g. SAP: Houlihan Lokey, Equiteq)
+          const mi = miWhy(r, tp.id);
+          // a deal it did (or a platform it backs) counts as acquisitive; being on a named list doesn't
+          if (mi) { lvl(3, mi); if ((r.mi || []).some(m => m.tp === tp.id && m.k !== "active" && m.k !== "rated")) acqIn = true; }
+          // an ERP specialist with an SAP practice is in the SAP business, not just mentioning it
+          if (tp.id === "sap" && r.sp === "ERP" && r._caps.get("p_sap")) lvl(3, "ERP specialist with an SAP practice");
           // investors: a specialist, or one that already owns companies in the sector (an add-on route), beats a generalist
           const nSect = String(r.ind || "").split(";").filter(x => x.trim()).length;
           if (topicSpecs.get(r.sp) === tp) inv ? (nSect <= 2 ? lvl(3, `${label} specialist`) : lvl(2, `${label} is one of its ${nSect} stated sectors`)) : lvl(3, `${label} is its core business`);
@@ -1711,7 +1732,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
             const tg = dealTags[pj]; if (!tg || !tp.tags.some(id => tg.has(id))) continue;
             const k = stageRank(st);
             // a teaser alone shows nothing; an NDA or more shows real interest in the sector
-            if (k > secRank) { secRank = k; secWhy = k >= 7 ? `Met us on ${pj}, a ${label} deal` : k >= 3 ? `Reached ${st} on ${pj}, a ${label} deal` : k === 1 ? `Passed on ${pj}, a ${label} deal` : ""; }
+            if (k > secRank) { secRank = k; secWhy = k >= 7 ? `Met us on ${pj}, ${aAn(label)} ${label} deal` : k >= 3 ? `Reached ${st} on ${pj}, ${aAn(label)} ${label} deal` : k === 1 ? `Passed on ${pj}, ${aAn(label)} ${label} deal` : ""; }
           }
         }
         if (!ev) ev = 1;
@@ -2007,7 +2028,19 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
       const wf = inv ? W.fit : (W.sfit || W.fit), wh = inv ? W.hist : (W.shist || W.hist), wa = inv ? W.act : (W.sact || W.act);
       const fitPts = wf * fit * Math.min(1, size) * geo + (size > 1 ? wf * 0.1 * fit : 0);
       const histPts = wh * hp, actPts = wa * act;
-      let score = fitPts + histPts + actPts - W.pass * hn;
+      // said it's buying: a staffing mandate and a buyer that told SIA it wants staffing firms, more when the segment matches
+      let aqPts = 0;
+      if (r.aq && ((caps.staff || 0) >= 0.5 || (caps.itstf || 0) >= 0.5 || D.model === "staffing")) {
+        const itSeg = r.aq.s.some(v => /^IT\b/.test(v)), hcSeg = r.aq.s.some(v => /^(HC\b|Healthcare)/.test(v));
+        const segHit = ((caps.itstf || 0) >= 0.5 && itSeg) || ((verts.hc || 0) >= 0.5 && hcSeg);
+        aqPts = segHit ? 0.12 : 0.06;
+        why.unshift(aqWhy(r.aq));
+      }
+      if ((eco.p_sap || 0) >= 0.5) {
+        const mw = miWhy(r, "sap");
+        if (mw) { const deal = (r.mi || []).some(m => m.tp === "sap" && (m.k === "buy" || m.k === "pe")); aqPts += deal ? 0.1 : 0.05; why.unshift(mw); }
+      }
+      let score = fitPts + histPts + actPts + aqPts - W.pass * hn;
       score = Math.round(Math.max(0, Math.min(0.99, score)) * 100);
       if (score < 5 && !inProc) continue;
       // kept only because it's in process here: list it, but don't let it outrank real fits
@@ -2065,6 +2098,29 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
   };
   Engine.THESES = THESES; Engine.CAP_GROUP = CAP_GROUP; Engine.fmtM = fmtM;
   Engine.INVESTOR = INVESTOR; Engine.CAPS = CAPS; Engine.CAP_LABEL = CAP_LABEL; Engine.capsOf = capsOf; Engine.srcName = srcName;
+  // what a buyer said it is buying (SIA survey of staffing acquirers), in a few words
+  const aqSegs = a => a.s.map(v => v.replace(/^HC\s+/i, "healthcare ").toLowerCase()
+    .replace(/\b(it|sow|msp|rpo|rpa|vms|him|hr)\b/g, m => m.toUpperCase()));
+  const aqWhy = a => `Told ${a.src || "SIA"} it wants to buy ${aqSegs(a).slice(0, 3).join(", ")} firms`;
+  Engine.aqWhy = aqWhy;
+  // "an SAP deal", "an ERP deal", "a Staffing deal": acronyms read letter by letter
+  const aAn = w => /^[AEIOU]/i.test(w) || /^[FHLMNRSX][A-Z]{1,4}\b/.test(w) ? "an" : "a";
+  // the strongest thing industry reports say about a buyer in a topic: a deal it did, then its backing of a platform, then a named list
+  const MI_RANK = { buy: 4, pe: 3, platform: 2, active: 1 };
+  const MI_MON = { Jan: 1, Feb: 2, Mar: 3, Apr: 4, May: 5, Jun: 6, Jul: 7, Aug: 8, Sep: 9, Oct: 10, Nov: 11, Dec: 12 };
+  const miWhen = t => { const m = /\((?:(\w{3}) )?(\d{4})\)/.exec(t); return m ? +m[2] * 12 + (MI_MON[m[1]] || 0) : 0; };
+  const miWhy = (r, tp) => {
+    const xs = (r.mi || []).filter(m => m.tp === tp && MI_RANK[m.k])
+      .sort((a, b) => MI_RANK[b.k] - MI_RANK[a.k] || /^Bought|^Invested/.test(b.t) - /^Bought|^Invested/.test(a.t) || miWhen(b.t) - miWhen(a.t));
+    if (!xs.length) return "";
+    const x = xs[0], src = x.src.replace(/\s*\(.*$/, "");
+    const addons = /^Add-ons: (.*)$/.exec(x.t);
+    const t = x.k === "active" || x.k === "platform" ? x.t
+      : addons ? (n => `Bought ${addons[1].split(/\),? /)[0].replace(/ \(((?:\w{3} )?\d{4})\)?$/, " in $1").replace(/\($/, "")}${n > 1 ? ` and ${n - 1} more SAP firms` : ""}`)((addons[1].match(/\(/g) || []).length)
+      : x.t.replace(/:.*$/, "").replace(/ \(((?:\w{3} )?\d{4})\)$/, " in $1");
+    return `${t} (${src})`;
+  };
+  Engine.miWhy = miWhy;
   Engine.TOPICS = TOPICS; Engine.dealStats = dealStats; Engine.stageRank = stageRank; Engine.stageOrder = stageOrder; Engine.stageCat = stageCat; Engine.STAGE_CATS = STAGE_CATS; Engine.RANK_NAME = RANK_NAME; Engine.norm = norm;
   if (typeof module !== "undefined") module.exports = Engine; else root.BuyerEngine = Engine;
 })(this);
@@ -2126,7 +2182,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
   const STAGE_NAMES = { Closure: "Deal closed", DD: "Due diligence", LOI: "Letter of intent", IOI: "Indication of interest", MM: "Management meeting", MC: "Management call", BC: "Banker call", CIM: "Info memo sent" }; // [id, label, rx] in pipeline order DD..CIM
 
   let engine = null, data = [], parsed = null, results = [], shown = 0, sample = null, downloads = null, projects = [];
-  const panel = { cats: new Set(), specs: new Set(), countries: new Set(), models: new Set(), own: new Set(), projects: new Set(), stages: new Set(),
+  const panel = { cats: new Set(), specs: new Set(), countries: new Set(), models: new Set(), own: new Set(), intent: new Set(), projects: new Set(), stages: new Set(),
     revMin: null, revMax: null, empMin: null, empMax: null, related: true, also: true, uploaded: false,
     weak: false,   // sector searches: buyers that only mention the sector stay hidden until asked for
     kind: null };  // sector searches: "prod" software and products, "svc" services
@@ -2213,7 +2269,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
   function panelState(skip) {
     const p = { related: panel.related, also: panel.also, revMin: panel.revMin, revMax: panel.revMax, empMin: panel.empMin, empMax: panel.empMax,
       weak: panel.weak, kind: skip === "kind" ? null : panel.kind };
-    ["cats", "specs", "countries", "models", "own", "projects", "stages"].forEach(k => { p[k] = k === skip ? new Set() : panel[k]; });
+    ["cats", "specs", "countries", "models", "own", "intent", "projects", "stages"].forEach(k => { p[k] = k === skip ? new Set() : panel[k]; });
     // a project named in the search box narrows the stage filter the same way a ticked project does
     if (skip !== "projects" && !panel.projects.size && focusProjects.length) p.projects = new Set(focusProjects);
     if (skip === "rev") p.revMin = p.revMax = null;
@@ -2405,7 +2461,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
     const names = { cats: v => catLabel(v), stages: v => v, specs: v => v === "(blank)" ? "Not recorded" : v, countries: v => v === "(blank)" ? "Not recorded" : v };
     if (key === "rev") return panel.revMin != null || panel.revMax != null ? rangeText(panel.revMin, panel.revMax, "$", "M") : "";
     if (key === "emp") return panel.empMin != null || panel.empMax != null ? rangeText(panel.empMin, panel.empMax, "", "") : "";
-    if (key === "more") { const n = panel.models.size + panel.own.size; return n ? String(n) : ""; }
+    if (key === "more") { const n = panel.models.size + panel.own.size + panel.intent.size; return n ? String(n) : ""; }
     const s = panel[key]; if (!s.size) return "";
     if (s.size === 1) { const v = [...s][0]; return (names[key] || (x => x))(v); }
     return `${s.size} selected`;
@@ -2427,7 +2483,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
     if (any || panel.uploaded) { const c = el("button", "linkbtn", "Clear filters"); c.type = "button"; c.onclick = clearFilters; bar.append(c); }
   }
   function resetPanel() {
-    ["cats", "specs", "countries", "models", "own", "projects", "stages"].forEach(k => panel[k].clear());
+    ["cats", "specs", "countries", "models", "own", "intent", "projects", "stages"].forEach(k => panel[k].clear());
     panel.revMin = panel.revMax = panel.empMin = panel.empMax = null; panel.uploaded = false; closePop();
   }
   function clearFilters() { resetPanel(); refresh(); }
@@ -2439,7 +2495,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
     const clr = el("button", "linkbtn", "Clear"); clr.type = "button";
     clr.onclick = () => {
       if (key === "rev") panel.revMin = panel.revMax = null; else if (key === "emp") panel.empMin = panel.empMax = null;
-      else if (key === "more") { panel.models.clear(); panel.own.clear(); } else panel[key].clear();
+      else if (key === "more") { panel.models.clear(); panel.own.clear(); panel.intent.clear(); } else panel[key].clear();
       if (pop.querySelector(".pop-find")) pop.querySelector(".pop-find").value = "";
       buildRange(); refresh();
     };
@@ -2484,6 +2540,10 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
       if (!have.size) m.set("(blank)", (m.get("(blank)") || 0) + 1);
       have.forEach(v => m.set(v, (m.get(v) || 0) + 1));
     });
+    else if (key === "intent") base.forEach(x => {
+      if (x.r.aq) m.set("sia", (m.get("sia") || 0) + 1);
+      if (BuyerEngine.miWhy(x.r, "sap")) m.set("sap", (m.get("sap") || 0) + 1);
+    });
     else base.forEach(x => { const v = x.r[field] || "(blank)"; m.set(v, (m.get(v) || 0) + 1); });
     panel[key].forEach(v => m.has(v) || m.set(v, 0)); return m;
   }
@@ -2519,6 +2579,10 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
       list.append(el("div", "pop-sub", "Ownership"));
       const oc = facetCounts("own", "o");
       [["Private", "Private"], ["Public", "Public (listed)"]].forEach(([v, l]) => list.append(optRow("own", v, l, oc.get(v) || 0)));
+      list.append(el("div", "pop-sub", "Buying now"));
+      const ic = facetCounts("intent");
+      list.append(optRow("intent", "sia", "Looking to buy staffing firms (SIA survey, June 2025)", ic.get("sia") || 0));
+      list.append(optRow("intent", "sap", "Buying SAP firms (Houlihan Lokey, Equiteq)", ic.get("sap") || 0));
     }
   }
   const PRESETS = {
@@ -3064,6 +3128,10 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
     return ids.map(id => BuyerEngine.CAP_LABEL[id]).filter(Boolean);
   }
   // "Parent: Alpine Investors/alpineinvestors.com" -> "Parent: Alpine Investors"
+  // SIA's segment names, written out: "HC Travel nursing" -> "Healthcare: travel nursing"
+  const aqSeg = v => /^HC\s+/i.test(v) ? "Healthcare: " + v.replace(/^HC\s+/i, "").replace(/^HIM$/, "health information management").replace(/^./, c => c.toLowerCase()) : v;
+  const aqList = xs => xs.length > 1 ? xs.map((x, i) => i === 0 ? x + " (first choice)" : x).join(", ") : xs.join("");
+  const aqLine = a => `Told ${a.src || "SIA"} it wants to buy ${a.s.map(aqSeg).join(", ")} firms${a.g && a.g.length ? " in " + a.g.join(", ") : ""}${a.c ? ". " + a.c : ""}`;
   const cleanWhy = w => String(w).replace(/\/[a-z0-9-]+(\.[a-z0-9-]+)+\b/gi, "");
   function meter(v, title) {
     const m = el("div", "meter" + (v < 40 ? " lo" : "")); m.style.setProperty("--v", Math.max(3, Math.min(100, v)));
@@ -3080,6 +3148,9 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
     const c1 = el("td"); const who = el("div", "who"); const txt = el("div", "who-t"); const nm = el("div", "nm one");
     nm.append(el("span", "nmt", r.n)); nm.title = r.n;
     if (r.u) { const t = el("span", "tag-new", r.u.s === "added" ? "New" : "Updated"); t.title = `${r.u.s === "added" ? "Added" : "Updated"} by import on ${r.u.at.slice(0, 10)} from ${r.u.f}`; nm.append(t); }
+    if (r.aq) { const t = el("span", "tag-aq", "Buying staffing"); t.title = aqLine(r.aq); nm.append(t); }
+    const sapWhy = BuyerEngine.miWhy(r, "sap");
+    if (sapWhy) { const t = el("span", "tag-aq", "Buying SAP"); t.title = sapWhy; nm.append(t); }
     const qc = (r.qc || []).filter(q => q[0] !== "fix");
     if (qc.length) { const t = el("span", "tag-chk", qc.some(q => q[0] === "acq") ? "Acquired?" : qc.some(q => q[0] === "web") ? "Site down" : "Check"); t.title = qc.map(q => q[1]).join("\n"); nm.append(t); }
     txt.append(nm, one("dm", r.d || "")); who.append(txt); c1.append(who);
@@ -3295,6 +3366,33 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
       const pfTxt = r.pf ? Object.entries(r.pf).sort((x, y) => y[1].length - x[1].length).map(([id, ns]) => `${BuyerEngine.CAP_LABEL[id]} (${ns.length}${ns.length >= 4 ? "+" : ""})`).join(", ") : "";
       kv(sec("Investment criteria", "from their website and our review"), [["Industry focus", r.ind], ["Sectors of interest", r.sec], ["Portfolio in this list", pfTxt], ["Target revenue", rng(r.rmin, r.rmax)],
         ["Target EBITDA", rng(r.emin, r.emax)], ["Transaction types", r.tx], ["Geography", r.geo]]);
+    }
+    // 2b. said it is buying: self-reported acquisition appetite (SIA survey)
+    if (r.aq) {
+      const a = r.aq, s = sec("Looking to buy staffing firms", `told ${a.src || "SIA"}`);
+      s.classList.add("aq");
+      const dl = el("dl", "kv");
+      const row = (k, v) => { if (!v) return; dl.append(el("dt", null, k)); const dd = el("dd"); typeof v === "string" ? dd.append(v) : dd.append(...v); dl.append(dd); };
+      row("Segments wanted", aqList(a.s.map(aqSeg)));
+      row("Regions wanted", aqList(a.g || []));
+      row("Target criteria", a.c);
+      if (a.who || (a.em && a.em.length)) {
+        const parts = [a.who || ""];
+        (a.em || []).forEach((m, i) => { const l = el("a", null, m); l.href = "mailto:" + m; parts.push(i || a.who ? " · " : "", l); });
+        row("Contact for sellers", parts);
+      }
+      s.append(dl);
+    }
+    // 2c. what industry reports say about it as a buyer (deals, platforms it backs, buyer lists, analyst ratings)
+    const MI_TOPIC = { sap: "SAP" }, MI_ORDER = { buy: 0, pe: 1, platform: 2, active: 3, rated: 4 };
+    for (const tp of [...new Set((r.mi || []).map(m => m.tp))]) {
+      const xs = r.mi.filter(m => m.tp === tp).sort((a, b) => MI_ORDER[a.k] - MI_ORDER[b.k]);
+      const srcs = [...new Set(xs.map(m => m.src.replace(/\s*\(.*$/, "")))].join(", ");
+      const s = sec(`${MI_TOPIC[tp] || tp} buyer: what the reports say`, srcs);
+      s.classList.add("aq");
+      const ul = el("ul", "mi-list");
+      xs.forEach(m => { const li = el("li", null, m.t); li.append(el("small", null, " " + m.src)); ul.append(li); });
+      s.append(ul);
     }
     // 3. which of our mandates it suits
     const bm = bestMandates(r);
@@ -4644,6 +4742,7 @@ Search: ${JSON.stringify(q)}`;
       names.add(nbNorm(r.n));
       const m = /^(.*?)\s*\((?:now\s+)?(.*?)\)\s*$/.exec(r.n || ""); if (m) { names.add(nbNorm(m[1])); names.add(nbNorm(m[2])); }
     }
+    names.delete("");
     return { has: (n, d) => (d && doms.has(d)) || (n && names.has(nbNorm(n))) };
   }
   async function nbFetchJSON(url, ms = 60000) {
@@ -4750,20 +4849,17 @@ Search: ${JSON.stringify(q)}`;
   async function nbDetails(items, say) {
     const out = new Map(), uris = q => q.map(x => "wd:" + x).join(" ");
     const ok = v => v && !/^Q\d+$/.test(v);
-    let failed = 0;
-    for (let i = 0; i < items.length; i += 25) {
-      if (NB.stop) { failed += items.length - i; break; }
-      nbStep(`Company facts: ${fmtN(Math.min(i, items.length))} of ${fmtN(items.length)} checked`);
-      const vals = uris(items.slice(i, i + 25));
-      try {
+    let failed = 0, why = "", doneN = 0, down = 0;
+    const batch = async list => {
+      const vals = uris(list);
         // facts, one row per company
-        const facts = await sparql(`SELECT ?item (SAMPLE(?l) AS ?label) (SAMPLE(?ds) AS ?desc) (SAMPLE(?site) AS ?site) (MAX(?emp) AS ?emp)
+        const facts = await sparql(`SELECT ?item (SAMPLE(?l) AS ?label) (SAMPLE(?ds) AS ?desc) (SAMPLE(?st) AS ?site) (MAX(?em) AS ?emp)
           (SAMPLE(?hqL) AS ?hq) (SAMPLE(?coL) AS ?country) (SAMPLE(?ex) AS ?exch) (SAMPLE(?owL) AS ?owner) (GROUP_CONCAT(DISTINCT ?inL; separator="|") AS ?inds) WHERE {
           VALUES ?item { ${vals} }
           OPTIONAL { ?item rdfs:label ?l . FILTER(LANG(?l) = "en") }
           OPTIONAL { ?item schema:description ?ds . FILTER(LANG(?ds) = "en") }
-          OPTIONAL { ?item wdt:P856 ?site }
-          OPTIONAL { ?item wdt:P1128 ?emp }
+          OPTIONAL { ?item wdt:P856 ?st }
+          OPTIONAL { ?item wdt:P1128 ?em }
           OPTIONAL { ?item wdt:P159 ?hqI . ?hqI rdfs:label ?hqL . FILTER(LANG(?hqL) = "en") }
           OPTIONAL { ?item wdt:P17 ?coI . ?coI rdfs:label ?coL . FILTER(LANG(?coL) = "en") }
           OPTIONAL { ?item wdt:P414 ?ex }
@@ -4791,9 +4887,28 @@ Search: ${JSON.stringify(q)}`;
           const o = out.get(bv(b, "item").split("/").pop()); if (!o) continue;
           bv(b, "names").split("|").filter(Boolean).slice(0, 12).forEach(n => o.subs.add(n));
         }
-      } catch (e) { failed += Math.min(25, items.length - i); }
+    };
+    for (let i = 0; i < items.length; i += 25) {
+      if (NB.stop) { failed += items.length - i; break; }
+      nbStep(`Company facts: ${fmtN(doneN)} of ${fmtN(items.length)} checked`);
+      const list = items.slice(i, i + 25);
+      let got = false;
+      try { await batch(list); got = true; }
+      catch (e) {
+        why = why || e.message;
+        // one awkward company can sink a batch: retry in fives so the rest still come through
+        for (let j = 0; j < list.length && !NB.stop; j += 5) {
+          try { await batch(list.slice(j, j + 5)); got = true; }
+          catch (e2) { failed += Math.min(5, list.length - j); if (!got && j === 0) { failed += Math.max(0, list.length - 5); break; } }
+        }
+      }
+      doneN += list.length;
+      // two batches in a row with nothing back: Wikidata is down or refusing, so don't keep waiting on it
+      down = got ? 0 : down + 1;
+      if (down >= 2) { failed += items.length - doneN; break; }
     }
-    if (failed && say && !NB.stop) say(`Company facts couldn't be read for ${fmtN(failed)} companies (Wikidata was busy). Run the search again later to fill them in.`, true);
+    out.failed = failed;
+    if (failed && say && !NB.stop) say(`Company facts couldn't be read for ${fmtN(failed)} of ${fmtN(items.length)} companies (Wikidata: ${why}). Those with acquisition news are still shown, marked "Not checked".`, true);
     return out;
   }
   // latest revenue in USD millions; a statement without a known currency counts only when it's plainly dollars-sized
@@ -4969,7 +5084,7 @@ Search: ${JSON.stringify(q)}`;
         catch (e) { say(`Company facts couldn't be read (${e.message}).`, true); }
       }
       if (NB.stop) say("Stopped. These are the results found so far; companies whose facts weren't checked count as revenue unknown.", true);
-      let inList = 0, notKept = 0, investors = 0, small = 0;
+      let inList = 0, notKept = 0, investors = 0, small = 0, noFacts = 0;
       for (const c of cands.values()) {
         const o = c.qid && det.get(c.qid);
         const name = (o && o.name && !/^Q\d+$/.test(o.name)) ? o.name : c.name;
@@ -4977,13 +5092,14 @@ Search: ${JSON.stringify(q)}`;
         if (known.has(name, dom) || known.has(c.name, "")) { inList++; continue; }
         const cls = o ? nbClassify(o, c.news.map(n => n.text).join(" ")) : nbClassify({ inds: new Set(), desc: "" }, c.news.map(n => n.text).join(" "));
         // after Stop, companies whose facts weren't checked are shown for you to judge, not dropped
-        const unchecked = !o && NB.stop && c.news.length;
+        if (!o && c.qid && !c.news.length) { noFacts++; continue; }      // a database hit with no facts back: nothing to judge it on
+        const unchecked = !o && (NB.stop || det.failed) && c.news.length;
         if (cls.no && !(unchecked && cls.no === "category")) { cls.no === "investor" ? investors++ : notKept++; continue; }
         if (cls.no) [cls.m, cls.sg] = NB_MODEL[NB_GROUP_OF.get(cls.sp)] || ["Services", "Service"];
         const rev = o ? nbRevenue(o) : null;
         if (rev ? rev.m < NB.minRev : !(NB.unknown || unchecked)) { small++; continue; }
         const subs = o ? [...o.subs] : [];
-        NB.rows.push({ key: c.qid || "n:" + nbNorm(name), name, dom, desc: o ? o.desc : unchecked ? "Not checked (search stopped). Pick the specialization before adding." : "", rev, emp: o ? o.emp : 0,
+        NB.rows.push({ key: c.qid || "n:" + nbNorm(name), name, dom, desc: o ? o.desc : unchecked ? "Not checked: Wikidata didn't return its facts. Pick the specialization before adding." : "", rev, emp: o ? o.emp : 0,
           hq: o ? [o.hq, o.country].filter((v, i, a) => v && a.indexOf(v) === i).join(", ") : "", country: o ? o.country : "",
           listed: o ? o.listed : false, owner: o ? [...o.owners][0] || "" : "", sp: cls.sp, m: cls.m, sg: cls.sg,
           news: c.news.sort((a, b) => b.date.localeCompare(a.date)), subs, qid: c.qid });
@@ -4998,7 +5114,7 @@ Search: ${JSON.stringify(q)}`;
       }
       NB.rows.sort((a, b) => (b.news.length ? 1 : 0) - (a.news.length ? 1 : 0) || ((b.rev && b.rev.m) || 0) - ((a.rev && a.rev.m) || 0));
       NB.rows.forEach(r => { if (r.rev) NB.sel.add(r.key); });
-      say(`${fmtN(NB.rows.length)} new buyers found. Left out: ${fmtN(inList)} already in the list, ${fmtN(notKept)} in categories you're not keeping, ${fmtN(investors)} investors, ${fmtN(small)} under $${fmtN(NB.minRev)}M or with no revenue found.`);
+      say(`${fmtN(NB.rows.length)} new buyers found. Left out: ${fmtN(inList)} already in the list, ${fmtN(notKept)} in categories you're not keeping, ${fmtN(investors)} investors, ${fmtN(small)} under $${fmtN(NB.minRev)}M or with no revenue found${noFacts ? `, ${fmtN(noFacts)} database companies whose facts didn't come back` : ""}.`);
     } catch (e) { say(`The search stopped early (${e.message}). The results so far are shown.`, true); }
     finally { clearInterval(clock); NB.busy = false; $("nbGo").disabled = false; $("nbStop").hidden = true; nbRender(); }
   }
