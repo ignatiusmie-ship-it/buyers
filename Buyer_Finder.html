@@ -285,6 +285,7 @@ dialog.up.deal .up-body { display: grid; grid-template-columns: 320px minmax(0, 
 .nd-list li { margin: 6px 0; }
 .nd-list li .d { display: block; color: var(--muted); font-size: 12px; margin-top: 2px; }
 .nd-list .er-t { white-space: pre-line; }
+.pe-l { color: var(--muted); font-size: 11px; font-weight: 400; }
 .bu-sep { border: 0; border-top: 1px dashed var(--line); margin: 10px 0; }
 .mi-list li { margin: 4px 0; }
 .mi-list small { color: var(--muted); }
@@ -3221,7 +3222,16 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
     else if (also.length) { const inv = BuyerEngine.INVESTOR[r.c]; c3.append(one("dm also", (inv ? "Invests in " : "Also ") + also.slice(0, 3).join(", ") + (also.length > 3 ? " +" + (also.length - 3) : ""), (inv ? "Invests in: " : "Also does: ") + also.join(", "))); }
     else if (r.m && r.m !== "Private Equity") c3.append(one("dm", r.m));
     const c4 = el("td"); c4.append(one("", loc(r)));
-    const c5 = el("td", "num", r.c === "PE" ? "" : fmtN(r.e)); const c6 = el("td", "num", fmtN(r.r));
+    // a PE firm: the deal sizes it targets (from its criteria), not its own headcount or revenue
+    const peRng = (a, b) => a == null && b == null ? "" : a != null && b != null ? `$${fmtN(a)}–${fmtN(b)}M` : a != null ? `$${fmtN(a)}M+` : `up to $${fmtN(b)}M`;
+    const isPE = r.c === "PE";
+    const c5 = el("td", "num", isPE ? "" : fmtN(r.e)), c6 = el("td", "num", isPE ? "" : fmtN(r.r));
+    if (isPE) {        // Revenue $M column: the revenue and EBITDA ranges it invests in
+      const rv = peRng(r.rmin, r.rmax), eb = peRng(r.emin, r.emax);
+      if (rv) c6.append(el("div", null, rv.replace(/\$|M/g, "")));
+      if (eb) c6.append(el("div", "pe-l", "EBITDA " + eb.replace(/\$|M/g, "")));
+      c6.title = [rv && "Target revenue " + rv, eb && "Target EBITDA " + eb].filter(Boolean).join("; ");
+    }
     const c7 = el("td"); if (r.p) c7.append(one("", r.p));
     const c8 = el("td");
     const fp = shownProjects(r);
@@ -3390,10 +3400,11 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
     row.append(t, x); head.append(row);
     const stats = el("div", "stats");
     const rngM = (a, b) => a != null && b != null ? `$${fmtN(a)}–${fmtN(b)}M` : a != null ? `$${fmtN(a)}M+` : `up to $${fmtN(b)}M`;
-    const firstStat = r.c === "PE"   // for a PE firm, the deal size it targets instead of its own headcount
-      ? (r.emin != null || r.emax != null ? ["Target EBITDA", rngM(r.emin, r.emax)] : r.rmin != null || r.rmax != null ? ["Target revenue", rngM(r.rmin, r.rmax)] : ["Target size", "—"])
-      : ["Employees", fmtN(r.e) || "—"];
-    [firstStat, ["Revenue", r.r != null ? "$" + fmtN(r.r) + "M" : "—"], ["Headquarters", [r.st || r.ci, r.co].filter(Boolean).join(", ") || "—"], ["Our projects", fmtN(r._pc) || "0"]]
+    // for a PE firm, the deal sizes it targets instead of its own headcount and revenue
+    const sizeStats = r.c === "PE"
+      ? [["Target revenue", r.rmin != null || r.rmax != null ? rngM(r.rmin, r.rmax) : "—"], ["Target EBITDA", r.emin != null || r.emax != null ? rngM(r.emin, r.emax) : "—"]]
+      : [["Employees", fmtN(r.e) || "—"], ["Revenue", r.r != null ? "$" + fmtN(r.r) + "M" : "—"]];
+    [...sizeStats, ["Headquarters", [r.st || r.ci, r.co].filter(Boolean).join(", ") || "—"], ["Our projects", fmtN(r._pc) || "0"]]
       .forEach(([k, v]) => { const s = el("div"); s.append(el("span", null, k), el("b", null, v)); s.title = v; stats.append(s); });
     head.append(stats); d.append(head);
     const body = el("div", "panel-b");
