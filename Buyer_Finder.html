@@ -150,14 +150,18 @@ svg { flex: none; }
 .opt .n { margin-left: auto; color: var(--muted); font-size: 12.5px; }
 .opt.zero { color: var(--faint); }
 .opt .sw { width: 9px; height: 9px; border-radius: 2px; }
-.pop.pop-wide { width: 460px; }
-.pcols { display: grid; grid-template-columns: 1fr 170px 52px; gap: 8px; padding: 2px 7px 6px 31px; font-size: 11.5px; color: var(--muted); border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--surface); z-index: 1; }
+.pop.pop-wide { width: 710px; max-height: min(640px, 78vh); }
+.pcols { display: grid; grid-template-columns: 1fr 165px 245px 48px; gap: 8px; padding: 2px 7px 6px 49px; font-size: 11.5px; color: var(--muted); border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--surface); z-index: 1; }
 .pcols span:last-child { text-align: right; }
 .psec-h { display: flex; align-items: center; gap: 9px; padding: 12px 7px 5px; font-size: 13px; font-weight: 650; color: var(--ink); cursor: pointer; }
 .psec-h input { accent-color: var(--accent); width: 15px; height: 15px; margin: 0; }
 .psec-h .n { margin-left: auto; color: var(--muted); font-size: 12px; font-weight: 500; }
-.psec-h + .prow { }
-.prow { display: grid; grid-template-columns: 1fr 170px 52px; gap: 8px; cursor: default; padding-left: 22px; }
+.psub-h { display: flex; align-items: center; gap: 9px; padding: 6px 7px 3px 24px; font-size: 12.5px; font-weight: 600; color: var(--ink-2, var(--ink)); cursor: pointer; }
+.psub-h input { accent-color: var(--accent); width: 14px; height: 14px; margin: 0; }
+.psub-h .n { margin-left: auto; color: var(--muted); font-size: 12px; font-weight: 500; }
+.psec-h { border-top: 1px solid var(--line); margin-top: 6px; }
+.pcols + .psec-h { border-top: 0; margin-top: 0; }
+.prow { display: grid; grid-template-columns: 1fr 165px 245px 48px; gap: 8px; cursor: default; padding-left: 40px; }
 .prow .n { margin-left: 0; text-align: right; }
 .prow-l { display: flex; align-items: center; gap: 9px; min-width: 0; cursor: pointer; }
 .prow-l .prow-n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -2595,7 +2599,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
     };
     h.append(clr); pop.append(h);
     if (["projects", "specs", "countries"].includes(key)) {
-      const f = el("input", "pop-find"); f.type = "search"; f.placeholder = key === "projects" ? "Find a project or sector" : key === "specs" ? "Find a capability" : "Find a country";
+      const f = el("input", "pop-find"); f.type = "search"; f.placeholder = key === "projects" ? "Find a project, sector or sub-sector" : key === "specs" ? "Find a capability" : "Find a country";
       f.setAttribute("aria-label", f.placeholder); f.oninput = renderPopList; pop.append(f);
     }
     if (key === "specs") {
@@ -2653,42 +2657,76 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
       const base = panel.projects.size ? doSearch(P, panelState("projects")) : results;
       const pc = new Map();
       for (const x of base) for (const p in (x.r.pj || {})) if (!panel.stages.size || panel.stages.has(x.r._cat[p])) pc.set(p, (pc.get(p) || 0) + 1);
-      const ps = projects.filter(p => !filt || p.toLowerCase().includes(filt) || projSector(p).toLowerCase().includes(filt) || panel.projects.has(p));
-      // grouped by sector, with the sector editable on each row
-      const groups = new Map();
-      ps.forEach(p => { const sct = projSector(p); if (!groups.has(sct)) groups.set(sct, []); groups.get(sct).push(p); });
-      const order = [...groups.keys()].sort((a, b) => (!a) - (!b) || a.localeCompare(b));
-      const custom = [...new Set(Object.values(PSEC).map(v => v.s).filter(x => x && !SECTORS.includes(x)))].sort();
-      if (ps.length) { const hd = el("div", "pcols"); hd.append(el("span", null, "Project"), el("span", null, "Sector"), el("span", null, "Buyers")); list.append(hd); }
-      for (const sct of order) {
-        const items = groups.get(sct).sort((a, b) => (panel.projects.has(b) - panel.projects.has(a)) || a.localeCompare(b));
-        const gh = el("label", "psec-h"); const gcb = el("input"); gcb.type = "checkbox";
+      const ps = projects.filter(p => !filt || p.toLowerCase().includes(filt) || projSector(p).toLowerCase().includes(filt) || projSub(p).toLowerCase().includes(filt) || panel.projects.has(p));
+      // grouped by sector, then sub-sector; both editable on each row
+      const tree = new Map();
+      ps.forEach(p => {
+        const sc = projSector(p), sb = projSub(p);
+        if (!tree.has(sc)) tree.set(sc, new Map());
+        const t = tree.get(sc); if (!t.has(sb)) t.set(sb, []); t.get(sb).push(p);
+      });
+      const byName = (a, b) => (!a) - (!b) || a.localeCompare(b);
+      const cust = customSubs();
+      const customSecs = [...new Set([...Object.values(PSEC).map(v => v.s), ...cust.values()].filter(x => x && !SECTORS.includes(x)))].sort();
+      const groupBox = (cls, items, label, n, aria) => {
+        const gh = el("label", cls); const gcb = el("input"); gcb.type = "checkbox";
         const on = items.filter(p => panel.projects.has(p)).length;
-        gcb.checked = on === items.length; gcb.indeterminate = on > 0 && on < items.length;
-        gcb.setAttribute("aria-label", `All ${sct || "projects with no sector"}`);
+        gcb.checked = on === items.length; gcb.indeterminate = on > 0 && on < items.length; gcb.setAttribute("aria-label", aria);
         gcb.onchange = () => { items.forEach(p => gcb.checked ? panel.projects.add(p) : panel.projects.delete(p)); refresh(); };
-        gh.append(gcb, el("span", "psec-name", sct || "No sector yet"), el("span", "n", plural(items.length, "project")));
-        list.append(gh);
-        for (const p of items) {
-          const n = pc.get(p) || 0;
-          const row = el("div", "opt prow" + (n ? "" : " zero"));
-          const lab = el("label", "prow-l"); const cb = el("input"); cb.type = "checkbox"; cb.checked = panel.projects.has(p);
-          cb.onchange = () => { cb.checked ? panel.projects.add(p) : panel.projects.delete(p); refresh(); };
-          lab.append(cb, el("span", "prow-n", p));
-          const sel = el("select", "psel" + (sct ? "" : " unset")); sel.setAttribute("aria-label", `Sector for ${p}`); sel.title = "Change this project's sector";
-          const opt = (v, t) => { const o = el("option", null, t); o.value = v; if (v === sct) o.selected = true; return o; };
-          sel.append(opt("", "No sector"), ...SECTORS.map(x => opt(x, x)), ...custom.map(x => opt(x, x)), opt("__new", "New sector…"));
-          if (sct && !SECTORS.includes(sct) && !custom.includes(sct)) sel.append(opt(sct, sct));
-          sel.onchange = () => {
-            if (sel.value !== "__new") { setProjSector(p, sel.value); return; }
-            const inp = el("input", "psel-new"); inp.placeholder = "Sector name"; inp.setAttribute("aria-label", `New sector for ${p}`);
-            const done = ok => { const v = inp.value.trim().replace(/\s+/g, " "); if (ok && v) setProjSector(p, v); else renderPopList(); };
-            inp.onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); done(true); } else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); done(false); } };
-            inp.onblur = () => done(true);
-            sel.replaceWith(inp); inp.focus();
-          };
-          row.append(lab, sel, el("span", "n", fmtN(n)));
-          list.append(row);
+        gh.append(gcb, el("span", "psec-name", label), el("span", "n", n)); return gh;
+      };
+      const newInput = (sel, ph, save) => {
+        const inp = el("input", "psel-new"); inp.placeholder = ph; inp.setAttribute("aria-label", ph);
+        let gone = false;
+        const done = ok => { if (gone) return; gone = true; const v = inp.value.trim().replace(/\s+/g, " "); if (ok && v) save(v); else renderPopList(); };
+        inp.onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); done(true); } else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); done(false); } };
+        inp.onblur = () => done(true);
+        sel.replaceWith(inp); inp.focus();
+      };
+      const row = (p, sc, sb) => {
+        const n = pc.get(p) || 0;
+        const rw = el("div", "opt prow" + (n ? "" : " zero"));
+        const lab = el("label", "prow-l"); const cb = el("input"); cb.type = "checkbox"; cb.checked = panel.projects.has(p);
+        cb.onchange = () => { cb.checked ? panel.projects.add(p) : panel.projects.delete(p); refresh(); };
+        lab.append(cb, el("span", "prow-n", p));
+        const opt = (v, t, cur) => { const o = el("option", null, t); o.value = v; if (v === cur) o.selected = true; return o; };
+        // sector
+        const s1 = el("select", "psel" + (sc ? "" : " unset")); s1.setAttribute("aria-label", `Sector for ${p}`); s1.title = "Sector";
+        s1.append(opt("", "No sector", sc), ...SECTORS.map(x => opt(x, x, sc)), ...customSecs.map(x => opt(x, x, sc)), opt("__new", "New sector…", sc));
+        if (sc && !SECTORS.includes(sc)) s1.append(opt("__del", `Delete sector “${sc}”…`, sc));
+        s1.onchange = () => {
+          if (s1.value === "__new") { newInput(s1, "New sector name", v => setProjSector(p, v, "")); return; }
+          if (s1.value === "__del") { deleteCustom("s", sc); return; }
+          setProjSector(p, s1.value, s1.value && subSectorOf(sb) === s1.value ? sb : "");
+        };
+        // sub-sector: the row's sector first, then every other sector's; picking one also sets its sector
+        const s2 = el("select", "psel" + (sb ? "" : " unset")); s2.setAttribute("aria-label", `Sub-sector for ${p}`); s2.title = "Sub-sector";
+        s2.append(opt("", sc ? "No sub-sector" : "Pick a sub-sector", sb));
+        const secsOrder = [sc, ...SECTORS.filter(x => x !== sc), ...customSecs.filter(x => x !== sc)].filter(Boolean);
+        for (const sec of secsOrder) {
+          const subs = [...SUBS.filter(x => x[0] === sec).map(x => x[1]), ...[...cust].filter(([, v]) => v === sec).map(([k]) => k).sort()];
+          if (!subs.length) continue;
+          const og = el("optgroup"); og.label = sec; subs.forEach(x => og.append(opt(x, x, sb))); s2.append(og);
+        }
+        s2.append(opt("__new", sc ? `New sub-sector in ${sc}…` : "New sub-sector (pick a sector first)", sb));
+        if (!sc) s2.lastChild.disabled = true;
+        if (sb && !SUB_OF.has(sb)) s2.append(opt("__del", `Delete sub-sector “${sb}”…`, sb));
+        s2.onchange = () => {
+          if (s2.value === "__new") { newInput(s2, `New sub-sector in ${sc}`, v => setProjSector(p, sc, v)); return; }
+          if (s2.value === "__del") { deleteCustom("ss", sb); return; }
+          setProjSector(p, s2.value ? subSectorOf(s2.value) || sc : sc, s2.value);
+        };
+        rw.append(lab, s1, s2, el("span", "n", fmtN(n)));
+        return rw;
+      };
+      if (ps.length) { const hd = el("div", "pcols"); hd.append(el("span", null, "Project"), el("span", null, "Sector"), el("span", null, "Sub-sector"), el("span", null, "Buyers")); list.append(hd); }
+      for (const sc of [...tree.keys()].sort(byName)) {
+        const subs = tree.get(sc), all = [...subs.values()].flat();
+        list.append(groupBox("psec-h", all, sc || "No sector yet", plural(all.length, "project"), `All ${sc || "projects with no sector"}`));
+        for (const sb of [...subs.keys()].sort(byName)) {
+          const items = subs.get(sb).sort((a, b) => (panel.projects.has(b) - panel.projects.has(a)) || a.localeCompare(b));
+          if (sc && (sb || subs.size > 1)) list.append(groupBox("psub-h", items, sb || "No sub-sector yet", fmtN(items.length), `All ${sb || "with no sub-sector"} in ${sc}`));
+          items.forEach(p => list.append(row(p, sc, sb)));
         }
       }
       if (!ps.length) list.append(el("div", "pop-sub", "No project matches that."));
@@ -2853,27 +2891,117 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
   const PSKEY = "bf-project-sectors";
   let PSEC = {}; try { PSEC = JSON.parse(localStorage.getItem(PSKEY) || "{}") || {}; } catch (e) { PSEC = {}; }
   function persistPsec() { try { localStorage.setItem(PSKEY, JSON.stringify(PSEC)); } catch (e) {} }
-  const SECTORS = ["Staffing & Workforce", "IT Services", "Automation", "Cybersecurity", "Digital Marketing & MarTech", "Healthcare",
-    "Data, Analytics & AI", "Software / SaaS", "Consulting", "Procurement & Supply Chain", "Product Engineering", "Fintech"];
-  // a project with a deal profile starts with the sector of the profile's main capability, until someone sets one
-  const CAP_SECTOR = { itstf: 0, staff: 0, eor: 0, wfm: 0, hr: 0, itsm: 1, itsvc: 1, msp: 1, fieldit: 1, dt: 1, auto: 2, cyber: 3,
-    mktg: 4, martech: 4, loyalty: 4, viz: 4, recmkt: 4, dx: 4, rcm: 5, health: 5, data: 6, ai: 6, retailx: 6, saas: 7, crm: 7,
-    consult: 8, procure: 9, scm: 9, eng: 10, hw: 10, fin: 11 };
-  function projSector(p) {
-    if (Object.prototype.hasOwnProperty.call(PSEC, p)) return PSEC[p].s || "";
+  // two levels: a broad sector to count and filter by, and the sub-sector that says what the deal really is.
+  // Each sub-sector carries the capabilities and partner ecosystems it stands for, so a project's buyers count as
+  // engaged on that kind of deal (sector searches, "engaged on similar deals" for the next mandate).
+  const SUBS = [
+    ["IT Services", "ServiceNow / ITSM", { itsm: 1, itsvc: 0.5 }, { p_snow: 1 }],
+    ["IT Services", "Atlassian / Work Management", { itsm: 1, dt: 0.6 }, { p_atl: 1, p_mon: 0.8 }],
+    ["IT Services", "ITSM / Workflow", { itsm: 1, dt: 0.5 }, {}],
+    ["IT Services", "Salesforce / CRM Services", { crm: 1, itsvc: 0.5 }, { p_sfdc: 1 }],
+    ["IT Services", "SAP / ERP Services", { erp: 1, itsvc: 0.5 }, { p_sap: 1 }],
+    ["IT Services", "Microsoft / Cloud Services", { cloud: 1, itsvc: 0.5 }, { p_msft: 1 }],
+    ["IT Services", "Managed Services (MSP)", { msp: 1, itsvc: 0.6 }, {}],
+    ["IT Services", "Intelligent Automation", { auto: 1 }, { p_rpa: 1 }],
+    ["IT Services", "IT Field Services / Asset Lifecycle", { fieldit: 1, msp: 0.6 }, {}],
+    ["IT Services", "Digital Transformation Consulting", { consult: 1, dt: 0.6 }, {}],
+    ["IT Services", "Software Development", { appdev: 1, itsvc: 0.5 }, {}],
+    ["IT Services", "Testing / QA", { qa: 1 }, {}],
+    ["Staffing", "IT Staffing", { itstf: 1, staff: 0.9 }, {}],
+    ["Staffing", "General / Commercial Staffing", { staff: 1 }, {}],
+    ["Staffing", "Healthcare Staffing", { staff: 1, hc: 0.6 }, {}],
+    ["Staffing", "Professional & Engineering Staffing", { staff: 1, eng: 0.4 }, {}],
+    ["Staffing", "RPO / Managed Staffing (MSP-VMS)", { staff: 1, bizsvc: 0.5 }, {}],
+    ["HR & Workforce Solutions", "EOR / PEO / Global Payroll", { eor: 1, wfm: 0.6 }, {}],
+    ["HR & Workforce Solutions", "Workforce Management / HCM Tech", { wfm: 1, hr: 0.8 }, {}],
+    ["Digital Marketing & MarTech", "Digital Marketing Agency", { mktg: 1 }, {}],
+    ["Digital Marketing & MarTech", "MarTech / AdTech", { martech: 1 }, {}],
+    ["Digital Marketing & MarTech", "Loyalty & Incentives", { loyalty: 1, martech: 0.6 }, {}],
+    ["Digital Marketing & MarTech", "Recruitment Marketing", { recmkt: 1, martech: 0.6 }, {}],
+    ["Digital Marketing & MarTech", "3D / CGI Content", { viz: 1, mktg: 0.6 }, {}],
+    ["Healthcare", "Revenue Cycle Management", { rcm: 1, health: 0.9 }, {}],
+    ["Healthcare", "HealthTech", { health: 1 }, {}],
+    ["Data, Analytics & AI", "Data & Analytics", { data: 1 }, {}],
+    ["Data, Analytics & AI", "AI / ML", { ai: 1 }, {}],
+    ["Data, Analytics & AI", "Retail Execution / Shelf Analytics", { retailx: 1, ai: 0.6 }, {}],
+    ["Cybersecurity", "Cybersecurity", { cyber: 1 }, {}],
+    ["Software / SaaS", "CRM / SaaS", { saas: 0.8, crm: 0.6 }, {}],
+    ["Software / SaaS", "Vertical SaaS", { saas: 1 }, {}],
+    ["Procurement & Supply Chain", "Source-to-Pay", { procure: 1, scm: 0.6 }, {}],
+    ["Procurement & Supply Chain", "Supply Chain", { scm: 1 }, {}],
+    ["Product Engineering", "Hardware & Product Engineering", { eng: 1, hw: 0.8 }, {}],
+    ["Fintech", "Fintech / Payments", { fin: 1 }, {}],
+  ];
+  const SUB_OF = new Map(SUBS.map(x => [x[1], x]));
+  const SECTORS = [...new Set(SUBS.map(x => x[0]))];
+  // a project with a deal profile starts with the sub-sector of its main capability (and partner ecosystem)
+  const CAP_SUB = { itstf: "IT Staffing", staff: "General / Commercial Staffing", wfm: "Workforce Management / HCM Tech", hr: "Workforce Management / HCM Tech", eor: "EOR / PEO / Global Payroll", auto: "Intelligent Automation",
+    fieldit: "IT Field Services / Asset Lifecycle", consult: "Digital Transformation Consulting", msp: "Managed Services (MSP)",
+    mktg: "Digital Marketing Agency", martech: "MarTech / AdTech", loyalty: "Loyalty & Incentives", recmkt: "Recruitment Marketing",
+    viz: "3D / CGI Content", rcm: "Revenue Cycle Management", health: "HealthTech", data: "Data & Analytics", ai: "AI / ML",
+    retailx: "Retail Execution / Shelf Analytics", cyber: "Cybersecurity", procure: "Source-to-Pay", scm: "Supply Chain",
+    eng: "Hardware & Product Engineering", hw: "Hardware & Product Engineering", fin: "Fintech / Payments", appdev: "Software Development",
+    qa: "Testing / QA", crm: "Salesforce / CRM Services", erp: "SAP / ERP Services", cloud: "Microsoft / Cloud Services" };
+  const OLD_SECTOR = { "Staffing & Workforce": ["Staffing", ""], "Automation": ["IT Services", "Intelligent Automation"], "Consulting": ["IT Services", "Digital Transformation Consulting"] };
+  const OLD_SUB = { "General Staffing": "General / Commercial Staffing" };
+  function normPsec(v) {
+    let s = String(v.s || ""), ss = String(v.ss || "");
+    if (OLD_SUB[ss]) ss = OLD_SUB[ss];
+    if (SUB_OF.has(ss)) s = SUB_OF.get(ss)[0];
+    else if (OLD_SECTOR[s]) { const [ns, nss] = OLD_SECTOR[s]; s = ns; if (!ss) ss = nss; }
+    return { s, ss, at: v.at };
+  }
+  for (const k of Object.keys(PSEC)) PSEC[k] = normPsec(PSEC[k]);
+  const hasPsec = p => Object.prototype.hasOwnProperty.call(PSEC, p);
+  function defaultSub(p) {
     const D = (typeof DEALS === "object" && DEALS) ? DEALS[p] : null;
     if (!D || !D.caps) return "";
-    const top = Object.entries(D.caps).sort((a, b) => b[1] - a[1])[0];
-    return top && CAP_SECTOR[top[0]] != null ? SECTORS[CAP_SECTOR[top[0]]] : "";
+    const top = Object.entries(D.caps).sort((a, b) => b[1] - a[1])[0]; if (!top) return "";
+    const eco = D.eco || {};
+    if (top[0] === "itsm") return (eco.p_snow || 0) >= 1 ? "ServiceNow / ITSM" : (eco.p_atl || 0) >= 1 || (eco.p_mon || 0) >= 1 ? "Atlassian / Work Management" : "ITSM / Workflow";
+    if (top[0] === "saas") return D.caps.crm ? "CRM / SaaS" : "Vertical SaaS";
+    return CAP_SUB[top[0]] || "";
   }
-  function setProjSector(p, sec, undoable = true) {
-    const had = Object.prototype.hasOwnProperty.call(PSEC, p) ? PSEC[p] : undefined, before = projSector(p);
-    if (sec === before) return;
-    PSEC[p] = { s: sec, at: new Date().toISOString() }; persistPsec(); scheduleSync();
-    if (popKey === "projects") renderPopList();
-    const msg = sec ? `${p} is now in ${sec}.` : `${p} has no sector now.`;
-    if (undoable) toastAct(msg, "Undo", () => { if (had === undefined) { delete PSEC[p]; persistPsec(); scheduleSync(); if (popKey === "projects") renderPopList(); toast("Sector change undone."); } else setProjSector(p, had.s, false); });
+  const projSub = p => hasPsec(p) ? (PSEC[p].ss || "") : defaultSub(p);
+  function projSector(p) {
+    if (hasPsec(p)) { const e = PSEC[p]; return e.s || (SUB_OF.get(e.ss || "") || [""])[0]; }
+    return (SUB_OF.get(defaultSub(p)) || [""])[0];
+  }
+  // sub-sectors someone typed in, with the sector they were filed under
+  const customSubs = () => { const m = new Map(); Object.values(PSEC).forEach(v => { if (v.ss && !SUB_OF.has(v.ss)) m.set(v.ss, v.s || ""); }); return m; };
+  const subSectorOf = ss => (SUB_OF.get(ss) || [customSubs().get(ss) || ""])[0];
+  // what a project's sub-sector stands for, as a light profile for projects with no written profile
+  function subProfile(p) { const x = SUB_OF.get(projSub(p)); return x ? { caps: x[2], eco: x[3] } : null; }
+  function simProfiles() {
+    const o = {};
+    for (const p of projects) if (!DEALS[p]) { const sp = subProfile(p); if (sp) o[p] = sp; }
+    return Object.assign(o, DEALS);
+  }
+  function setProjSector(p, sec, sub, undoable = true) {
+    const had = hasPsec(p) ? PSEC[p] : undefined;
+    if (sec === projSector(p) && sub === projSub(p)) return;
+    PSEC[p] = { s: sec, ss: sub, at: new Date().toISOString() }; afterPsec();
+    const msg = sub ? `${p} is now in ${sec} › ${sub}.` : sec ? `${p} is now in ${sec}.` : `${p} has no sector now.`;
+    if (undoable) toastAct(msg, "Undo", () => {
+      if (had === undefined) { delete PSEC[p]; afterPsec(); toast("Sector change undone."); } else setProjSector(p, had.s || "", had.ss || "", false);
+    });
     else toast(msg);
+  }
+  function deleteCustom(kind, name) {
+    const hit = Object.entries(PSEC).filter(([, v]) => kind === "s" ? v.s === name : v.ss === name);
+    if (!hit.length) return;
+    const before = hit.map(([k, v]) => [k, Object.assign({}, v)]), at = new Date().toISOString();
+    for (const [k, v] of hit) PSEC[k] = kind === "s" ? { s: "", ss: "", at } : { s: v.s, ss: "", at };
+    afterPsec();
+    toastAct(`Deleted “${name}”. ${plural(hit.length, "project")} ${hit.length === 1 ? "has" : "have"} no ${kind === "s" ? "sector" : "sub-sector"} now.`, "Undo", () => {
+      const t = new Date().toISOString(); for (const [k, v] of before) PSEC[k] = Object.assign(v, { at: t }); afterPsec(); toast(`“${name}” is back.`);
+    });
+  }
+  function afterPsec() {
+    persistPsec(); scheduleSync();
+    if (typeof setDealTags === "function") setDealTags();
+    if (engine && data.length) refresh();          // sector searches and mandate history now see the new sub-sector
+    if (popKey === "projects") renderPopList();
   }
   const EKEY = "bf-stage-edits";
   // team changes already merged into this version's built-in list: kept out of replay so they aren't applied twice
@@ -2990,9 +3118,9 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
     let np = 0;
     for (const [k, v] of Object.entries((j.projectSectors && typeof j.projectSectors === "object") ? j.projectSectors : {})) {
       if (!v || !v.at || (PSEC[k] && String(PSEC[k].at) >= String(v.at))) continue;
-      PSEC[k] = { s: String(v.s || ""), at: v.at }; np++;
+      PSEC[k] = normPsec(v); np++;
     }
-    if (np) { persistPsec(); if (popKey === "projects") renderPopList(); }
+    if (np) afterPsec();
     if (ni || ne || nr) {
       try { localStorage.setItem(EKEY, JSON.stringify(edits)); localStorage.setItem(SKEY, JSON.stringify(batches)); localStorage.setItem(GKEY, JSON.stringify([...goneImports])); } catch (e) {}
     }
@@ -3481,7 +3609,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
     if (mandCache.has(r)) return mandCache.get(r);
     const out = [];
     Object.entries(DEALS).forEach(([k, D]) => {
-      const x = engine.matchDeal(D, { project: projects.includes(k) ? k : null, profiles: DEALS, only: [r] })[0];
+      const x = engine.matchDeal(D, { project: projects.includes(k) ? k : null, profiles: simProfiles(), only: [r] })[0];
       if (x && x.score >= 30) out.push([k, D, x]);
     });
     out.sort((a, b) => b[2].score - a[2].score);
@@ -3892,10 +4020,13 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
   function setDealTags() {
     if (!engine) return;
     const t = {};
+    const tagsOf = D => [D.caps, D.verts, D.eco].flatMap(o => Object.entries(o || {})).filter(([, w]) => w >= 0.6).map(([id]) => id);
     for (const [k, D] of Object.entries(DEALS || {})) {
       if (!D || k.startsWith("_")) continue;
-      t[k] = new Set([D.caps, D.verts, D.eco].flatMap(o => Object.entries(o || {})).filter(([, w]) => w >= 0.6).map(([id]) => id));
+      t[k] = new Set(tagsOf(D));
     }
+    // every project with a sub-sector counts as a deal of that kind, written profile or not
+    for (const p of projects) { const sp = subProfile(p); if (sp) { if (!t[p]) t[p] = new Set(); tagsOf(sp).forEach(id => t[p].add(id)); } }
     engine.dealTags = t;
   }
   function refreshDeals() {
@@ -3927,7 +4058,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
   function dealProject() { return deal.key && deal.key !== "_new" && projects.includes(deal.key) ? deal.key : null; }
   function runDeal() {
     if (!deal.D) { deal.res = []; renderDealMain(); return; }
-    deal.res = engine.matchDeal(deal.D, { project: dealProject(), profiles: DEALS });
+    deal.res = engine.matchDeal(deal.D, { project: dealProject(), profiles: simProfiles() });
     deal.n = 150; renderDealMain();
   }
   function openDeal() {
@@ -4030,7 +4161,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
     const step = () => {
       if (view !== "deal" || !todo.length) return;
       const k = todo.shift();
-      deal.gap[k] = projects.includes(k) ? gapOf(k, engine.matchDeal(DEALS[k], { project: k, profiles: DEALS })) : -1;
+      deal.gap[k] = projects.includes(k) ? gapOf(k, engine.matchDeal(DEALS[k], { project: k, profiles: simProfiles() })) : -1;
       const g = document.querySelector(`.mand [data-k="${k}"] .mg`); if (g) setGap(g, k);
       setTimeout(step, 30);
     };
@@ -4284,7 +4415,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
     // the first outreach list
     let added = 0;
     if (deal.listN > 0) {
-      const res = engine.matchDeal(m, { project: name, profiles: Object.assign({}, DEALS, { [name]: m }) })
+      const res = engine.matchDeal(m, { project: name, profiles: Object.assign(simProfiles(), { [name]: m }) })
         .filter(x => x.score >= 45 && !x.dnc && !(x.r.pj && x.r.pj[name])).slice(0, deal.listN);
       const ops = res.map(x => ({ k: keyOf(x.r), add: false, set: { ["pj:" + name]: "Listed (no stage)" }, prev: { ["pj:" + name]: null } }));
       if (ops.length) {
