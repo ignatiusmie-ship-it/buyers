@@ -150,6 +150,21 @@ svg { flex: none; }
 .opt .n { margin-left: auto; color: var(--muted); font-size: 12.5px; }
 .opt.zero { color: var(--faint); }
 .opt .sw { width: 9px; height: 9px; border-radius: 2px; }
+.pop.pop-wide { width: 460px; }
+.pcols { display: grid; grid-template-columns: 1fr 170px 52px; gap: 8px; padding: 2px 7px 6px 31px; font-size: 11.5px; color: var(--muted); border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--surface); z-index: 1; }
+.pcols span:last-child { text-align: right; }
+.psec-h { display: flex; align-items: center; gap: 9px; padding: 12px 7px 5px; font-size: 13px; font-weight: 650; color: var(--ink); cursor: pointer; }
+.psec-h input { accent-color: var(--accent); width: 15px; height: 15px; margin: 0; }
+.psec-h .n { margin-left: auto; color: var(--muted); font-size: 12px; font-weight: 500; }
+.psec-h + .prow { }
+.prow { display: grid; grid-template-columns: 1fr 170px 52px; gap: 8px; cursor: default; padding-left: 22px; }
+.prow .n { margin-left: 0; text-align: right; }
+.prow-l { display: flex; align-items: center; gap: 9px; min-width: 0; cursor: pointer; }
+.prow-l .prow-n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.psel, .psel-new { width: 100%; min-width: 0; font: inherit; font-size: 12.5px; color: var(--ink); padding: 3px 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); }
+.psel.unset { color: var(--faint); border-style: dashed; }
+.psel:hover { border-color: var(--muted); }
+.psel:focus-visible, .psel-new:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
 .pop-sub { font-size: 12px; color: var(--muted); padding: 8px 8px 2px; }
 .pop-note { font-size: 12px; color: var(--muted); padding: 6px 12px 10px; border-top: 1px solid var(--line); }
 .range { display: grid; grid-template-columns: 1fr auto 1fr; gap: 8px; align-items: center; padding: 4px 12px 8px; }
@@ -2568,7 +2583,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
   function clearFilters() { resetPanel(); refresh(); }
   const pop = $("pop");
   function openPop(key, btn) {
-    popKey = key; pop.innerHTML = ""; pop.hidden = false; pop.dataset.key = key;
+    popKey = key; pop.innerHTML = ""; pop.hidden = false; pop.dataset.key = key; pop.classList.toggle("pop-wide", key === "projects");
     const title = FILTERS.find(f => f && f[0] === key)[1];
     const h = el("div", "pop-h"); h.append(el("span", null, key === "more" ? "More filters" : title));
     const clr = el("button", "linkbtn", "Clear"); clr.type = "button";
@@ -2580,7 +2595,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
     };
     h.append(clr); pop.append(h);
     if (["projects", "specs", "countries"].includes(key)) {
-      const f = el("input", "pop-find"); f.type = "search"; f.placeholder = key === "projects" ? "Find a project" : key === "specs" ? "Find a capability" : "Find a country";
+      const f = el("input", "pop-find"); f.type = "search"; f.placeholder = key === "projects" ? "Find a project or sector" : key === "specs" ? "Find a capability" : "Find a country";
       f.setAttribute("aria-label", f.placeholder); f.oninput = renderPopList; pop.append(f);
     }
     if (key === "specs") {
@@ -2593,7 +2608,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
     if (key === "stages") pop.append(el("div", "pop-note", panel.projects.size ? "Counts are buyers at each stage on the ticked projects." : "With no project ticked, this looks across every project."));
     buildRange(); renderPopList();
     const r = btn.getBoundingClientRect();
-    const left = Math.min(r.left + scrollX, scrollX + innerWidth - 316);
+    const left = Math.min(r.left + scrollX, scrollX + innerWidth - pop.offsetWidth - 16);
     pop.style.left = Math.max(8, left) + "px"; pop.style.top = (r.bottom + scrollY + 6) + "px";
     renderFilterBar();
     const f = pop.querySelector(".pop-find, .range input"); if (f) f.focus();
@@ -2638,9 +2653,44 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
       const base = panel.projects.size ? doSearch(P, panelState("projects")) : results;
       const pc = new Map();
       for (const x of base) for (const p in (x.r.pj || {})) if (!panel.stages.size || panel.stages.has(x.r._cat[p])) pc.set(p, (pc.get(p) || 0) + 1);
-      const ps = projects.filter(p => !filt || p.toLowerCase().includes(filt) || panel.projects.has(p))
-        .sort((a, b) => (panel.projects.has(b) - panel.projects.has(a)) || a.localeCompare(b));
-      ps.forEach(p => list.append(optRow("projects", p, p, pc.get(p) || 0)));
+      const ps = projects.filter(p => !filt || p.toLowerCase().includes(filt) || projSector(p).toLowerCase().includes(filt) || panel.projects.has(p));
+      // grouped by sector, with the sector editable on each row
+      const groups = new Map();
+      ps.forEach(p => { const sct = projSector(p); if (!groups.has(sct)) groups.set(sct, []); groups.get(sct).push(p); });
+      const order = [...groups.keys()].sort((a, b) => (!a) - (!b) || a.localeCompare(b));
+      const custom = [...new Set(Object.values(PSEC).map(v => v.s).filter(x => x && !SECTORS.includes(x)))].sort();
+      if (ps.length) { const hd = el("div", "pcols"); hd.append(el("span", null, "Project"), el("span", null, "Sector"), el("span", null, "Buyers")); list.append(hd); }
+      for (const sct of order) {
+        const items = groups.get(sct).sort((a, b) => (panel.projects.has(b) - panel.projects.has(a)) || a.localeCompare(b));
+        const gh = el("label", "psec-h"); const gcb = el("input"); gcb.type = "checkbox";
+        const on = items.filter(p => panel.projects.has(p)).length;
+        gcb.checked = on === items.length; gcb.indeterminate = on > 0 && on < items.length;
+        gcb.setAttribute("aria-label", `All ${sct || "projects with no sector"}`);
+        gcb.onchange = () => { items.forEach(p => gcb.checked ? panel.projects.add(p) : panel.projects.delete(p)); refresh(); };
+        gh.append(gcb, el("span", "psec-name", sct || "No sector yet"), el("span", "n", plural(items.length, "project")));
+        list.append(gh);
+        for (const p of items) {
+          const n = pc.get(p) || 0;
+          const row = el("div", "opt prow" + (n ? "" : " zero"));
+          const lab = el("label", "prow-l"); const cb = el("input"); cb.type = "checkbox"; cb.checked = panel.projects.has(p);
+          cb.onchange = () => { cb.checked ? panel.projects.add(p) : panel.projects.delete(p); refresh(); };
+          lab.append(cb, el("span", "prow-n", p));
+          const sel = el("select", "psel" + (sct ? "" : " unset")); sel.setAttribute("aria-label", `Sector for ${p}`); sel.title = "Change this project's sector";
+          const opt = (v, t) => { const o = el("option", null, t); o.value = v; if (v === sct) o.selected = true; return o; };
+          sel.append(opt("", "No sector"), ...SECTORS.map(x => opt(x, x)), ...custom.map(x => opt(x, x)), opt("__new", "New sector…"));
+          if (sct && !SECTORS.includes(sct) && !custom.includes(sct)) sel.append(opt(sct, sct));
+          sel.onchange = () => {
+            if (sel.value !== "__new") { setProjSector(p, sel.value); return; }
+            const inp = el("input", "psel-new"); inp.placeholder = "Sector name"; inp.setAttribute("aria-label", `New sector for ${p}`);
+            const done = ok => { const v = inp.value.trim().replace(/\s+/g, " "); if (ok && v) setProjSector(p, v); else renderPopList(); };
+            inp.onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); done(true); } else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); done(false); } };
+            inp.onblur = () => done(true);
+            sel.replaceWith(inp); inp.focus();
+          };
+          row.append(lab, sel, el("span", "n", fmtN(n)));
+          list.append(row);
+        }
+      }
       if (!ps.length) list.append(el("div", "pop-sub", "No project matches that."));
     } else if (key === "stages") {
       STAGES().forEach(([id, label]) => list.append(optRow("stages", id, label, stageCounts.get(id) || 0, `var(--s-${id})`)));
@@ -2799,6 +2849,32 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
   const MKEY = "bf-mandates";
   let MANDATES = {}; try { MANDATES = JSON.parse(localStorage.getItem(MKEY) || "{}") || {}; } catch (e) { MANDATES = {}; }
   function persistMandates() { try { localStorage.setItem(MKEY, JSON.stringify(MANDATES)); } catch (e) {} }
+  // each project's sector, set in the Project filter; shared through the changes file like mandates (the later save wins)
+  const PSKEY = "bf-project-sectors";
+  let PSEC = {}; try { PSEC = JSON.parse(localStorage.getItem(PSKEY) || "{}") || {}; } catch (e) { PSEC = {}; }
+  function persistPsec() { try { localStorage.setItem(PSKEY, JSON.stringify(PSEC)); } catch (e) {} }
+  const SECTORS = ["Staffing & Workforce", "IT Services", "Automation", "Cybersecurity", "Digital Marketing & MarTech", "Healthcare",
+    "Data, Analytics & AI", "Software / SaaS", "Consulting", "Procurement & Supply Chain", "Product Engineering", "Fintech"];
+  // a project with a deal profile starts with the sector of the profile's main capability, until someone sets one
+  const CAP_SECTOR = { itstf: 0, staff: 0, eor: 0, wfm: 0, hr: 0, itsm: 1, itsvc: 1, msp: 1, fieldit: 1, dt: 1, auto: 2, cyber: 3,
+    mktg: 4, martech: 4, loyalty: 4, viz: 4, recmkt: 4, dx: 4, rcm: 5, health: 5, data: 6, ai: 6, retailx: 6, saas: 7, crm: 7,
+    consult: 8, procure: 9, scm: 9, eng: 10, hw: 10, fin: 11 };
+  function projSector(p) {
+    if (Object.prototype.hasOwnProperty.call(PSEC, p)) return PSEC[p].s || "";
+    const D = (typeof DEALS === "object" && DEALS) ? DEALS[p] : null;
+    if (!D || !D.caps) return "";
+    const top = Object.entries(D.caps).sort((a, b) => b[1] - a[1])[0];
+    return top && CAP_SECTOR[top[0]] != null ? SECTORS[CAP_SECTOR[top[0]]] : "";
+  }
+  function setProjSector(p, sec, undoable = true) {
+    const had = Object.prototype.hasOwnProperty.call(PSEC, p) ? PSEC[p] : undefined, before = projSector(p);
+    if (sec === before) return;
+    PSEC[p] = { s: sec, at: new Date().toISOString() }; persistPsec(); scheduleSync();
+    if (popKey === "projects") renderPopList();
+    const msg = sec ? `${p} is now in ${sec}.` : `${p} has no sector now.`;
+    if (undoable) toastAct(msg, "Undo", () => { if (had === undefined) { delete PSEC[p]; persistPsec(); scheduleSync(); if (popKey === "projects") renderPopList(); toast("Sector change undone."); } else setProjSector(p, had.s, false); });
+    else toast(msg);
+  }
   const EKEY = "bf-stage-edits";
   // team changes already merged into this version's built-in list: kept out of replay so they aren't applied twice
   let FOLDED = {}; try { FOLDED = JSON.parse(($("folded-changes") || {}).textContent || "{}"); } catch (e) { FOLDED = {}; }
@@ -2868,7 +2944,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
   }
   function snapshot() {
     return { app: "Buyer Intelligence", kind: "changes-backup", format: 2, savedAt: new Date().toISOString(), listVersion: VER,
-      stageChanges: edits, imports: batches, removedImports: [...goneImports], mandates: MANDATES };
+      stageChanges: edits, imports: batches, removedImports: [...goneImports], mandates: MANDATES, projectSectors: PSEC };
   }
   // project codenames that were renamed; changes saved under the old name follow the new one
   const PROJECT_RENAMES = { "Night Sky": "NightSky" };
@@ -2911,13 +2987,19 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
       MANDATES[k] = m; nm++;
     }
     if (nm) { persistMandates(); if (typeof refreshDeals === "function") refreshDeals(); }
+    let np = 0;
+    for (const [k, v] of Object.entries((j.projectSectors && typeof j.projectSectors === "object") ? j.projectSectors : {})) {
+      if (!v || !v.at || (PSEC[k] && String(PSEC[k].at) >= String(v.at))) continue;
+      PSEC[k] = { s: String(v.s || ""), at: v.at }; np++;
+    }
+    if (np) { persistPsec(); if (popKey === "projects") renderPopList(); }
     if (ni || ne || nr) {
       try { localStorage.setItem(EKEY, JSON.stringify(edits)); localStorage.setItem(SKEY, JSON.stringify(batches)); localStorage.setItem(GKEY, JSON.stringify([...goneImports])); } catch (e) {}
     }
-    return { ni, ne, nr, nm };
+    return { ni, ne, nr, nm, np };
   }
   const validBackup = j => j && j.kind === "changes-backup" && Array.isArray(j.stageChanges) && Array.isArray(j.imports);
-  const summary = ({ ni, ne, nr, nm }) => [nm && `${fmtN(nm)} mandate${nm === 1 ? "" : "s"}`, ne && `${fmtN(ne)} stage change${ne === 1 ? "" : "s"}`, ni && `${fmtN(ni)} import${ni === 1 ? "" : "s"}`, nr && `${fmtN(nr)} removed import${nr === 1 ? "" : "s"}`].filter(Boolean).join(", ");
+  const summary = ({ ni, ne, nr, nm, np }) => [nm && `${fmtN(nm)} mandate${nm === 1 ? "" : "s"}`, np && `${fmtN(np)} project sector${np === 1 ? "" : "s"}`, ne && `${fmtN(ne)} stage change${ne === 1 ? "" : "s"}`, ni && `${fmtN(ni)} import${ni === 1 ? "" : "s"}`, nr && `${fmtN(nr)} removed import${nr === 1 ? "" : "s"}`].filter(Boolean).join(", ");
 
   $("backupBtn").onclick = () => {
     if (!edits.length && !batches.length) { toast("Nothing to back up yet: no stage changes or imports in this browser."); return; }
@@ -3746,6 +3828,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
       s.append(ul);
     }
     if (r.acq) { const s = sec("Acquisitions"); const ul = el("ul"); r.acq.split("; ").forEach(t => ul.append(el("li", null, t))); s.append(ul); }
+    if (r.sh) kv(sec("Source"), [["Added from the master sheets", r.sh]]);
     if (r.u) kv(sec("Source"), [[r.u.s === "added" ? "Added by import" : "Updated by import", `${new Date(r.u.at).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })} from ${r.u.f}`]]);
     {
       const tabs = el("div", "ptabs"); tabs.setAttribute("role", "tablist"); tabs.setAttribute("aria-label", "Buyer details");
