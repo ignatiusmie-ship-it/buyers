@@ -4800,22 +4800,22 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
     };
     const nPoc = Math.min(10, Math.max(1, ...rows.map(x => (x.r.poc || []).length)));
     const POCF = [["fn", "First Name"], ["ln", "Last Name"], ["t", "Designation"], ["em", "Email"], ["li", "Linkedin Page"], ["ph", "Phone Number"], ["loc", "Contact Country"]];
-    const head = ["Priority (High/Medium/Low)", "Rationale/Synergy", "Company Name", "Domain Name", "Country", "Ownership (Private/Public)", "Emp Size", "Revenue ($) Mn",
+    const head = ["Priority (High/Medium/Low)", "Rationale/Synergy", "Stage", "Project", "Company Name", "Domain Name", "Country", "Ownership (Private/Public)", "Emp Size", "Revenue ($) Mn",
       "Buyer Category (SB/PE/PE Port/FO/SF/VC)", "Parent Company", "Parent Company Url", "Business Segment (Product/Service)", "Business Model", "Specialization"];
     for (let i = 1; i <= nPoc; i++) POCF.forEach(([, l], j) => head.push(i === 1 ? (j === 0 ? "POC1 First Name" : l) : `POC${i} ${l}`));
-    head.push("Stage", "Project");
     const aoa = [head];
     rows.forEach(x => {
-      const r = x.r, line = [prio(x.score), x.why.join("; "), r.n, r.d || "", contactCountry([r.st, r.co].filter(Boolean).join(", ")), r.o || "", r.e != null ? r.e : "", r.r != null ? r.r : "",
-        r.c || "", r.p || "", parentUrl(r), ["PE", "VC", "FO", "SF"].includes(r.c) ? "Investor" : SEG[r.pm] || (/hybrid/i.test(r.sg || "") ? "Product + Service" : /product/i.test(r.sg || "") ? "Product" : /service/i.test(r.sg || "") ? "Service" : ""),
-        r.m || "", r.sp || ""];
+      const r = x.r, line = [prio(x.score), x.why.join("; "), ...furthest(r), r.n, r.d || "", contactCountry([r.st, r.co].filter(Boolean).join(", ")), r.o || "", r.e != null ? r.e : "", r.r != null ? r.r : "",
+        r.c || "", r.p || "", parentUrl(r),
+        // private equity firms: no business segment, model or specialization
+        r.c === "PE" ? "" : ["VC", "FO", "SF"].includes(r.c) ? "Investor" : SEG[r.pm] || (/hybrid/i.test(r.sg || "") ? "Product + Service" : /product/i.test(r.sg || "") ? "Product" : /service/i.test(r.sg || "") ? "Service" : ""),
+        r.c === "PE" ? "" : r.m || "", r.c === "PE" ? "" : r.sp || ""];
       for (let i = 0; i < nPoc; i++) { const c = (r.poc || [])[i] || {}; POCF.forEach(([f]) => line.push(f === "loc" ? contactCountry(c.loc) : c[f] || "")); }
-      line.push(...furthest(r));
       aoa.push(line);
     });
     const wb = XLSX.utils.book_new(), ws = XLSX.utils.aoa_to_sheet(aoa);
-    ws["!cols"] = [12, 70, 30, 24, 16, 12, 10, 12, 14, 26, 22, 16, 14, 24, ...Array.from({ length: nPoc }, () => [14, 16, 30, 30, 36, 18, 14]).flat(), 10, 26].map(w => ({ wch: w }));
-    ws["!freeze"] = { xSplit: 3, ySplit: 1 };
+    ws["!cols"] = [12, 70, 10, 26, 30, 24, 16, 12, 10, 12, 14, 26, 22, 16, 14, 24, ...Array.from({ length: nPoc }, () => [14, 16, 30, 30, 36, 18, 14]).flat()].map(w => ({ wch: w }));
+    ws["!freeze"] = { xSplit: 0, ySplit: 1 };
     XLSX.utils.book_append_sheet(wb, ws, "Buyers");
     const prof = [["Mandate", deal.key === "_new" ? "New deal" : "Project " + deal.key], ["Description", deal.D.title || ""],
       ["What it does", Object.keys(deal.D.caps || {}).map(capLab).join(", ")], ["Buyers that would add it", Object.keys(deal.D.adj || {}).map(capLab).join(", ")],
