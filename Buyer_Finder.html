@@ -324,6 +324,7 @@ dialog.up.deal .up-body { display: grid; grid-template-columns: 320px minmax(0, 
 .ppane.tabbed > .sec:first-child > h3 { display: none; }   /* the tab already names it */
 .ppane.tabbed > .sec:first-child { padding-top: 12px; }
 .poc-act .linkbtn[data-sure] { color: var(--bad); }
+.src-links { margin: 8px 0 0; font-size: 12.5px; color: var(--muted); }
 .poc-list { list-style: none; margin: 0; padding: 0; }
 .poc-list li { padding: 8px 0; border-bottom: 1px solid var(--line); }
 .poc-list li:last-child { border-bottom: 0; }
@@ -3762,11 +3763,20 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
     kv(sec(inv ? "What it invests in" : "What it does"), [["Specialization", r.sp], ["Business model", r.m], ["Segment", r.sg], [inv ? "Invests in" : "Also does", alsoTxt],
       ...(inv ? [] : [["Industries served", alsoLabels(r, "vert").join(", ")], ["Technology partners", alsoLabels(r, "eco").join(", ")]]),
       ["Location", loc(r)]]);
-    if (r.c === "PE" && (r.ind || r.sec || r.rmin != null || r.rmax != null || r.emin != null || r.emax != null || r.tx || r.geo)) {
-      const rng = (a, b) => a == null && b == null ? "" : a != null && b != null ? `$${a}–${b}M` : a != null ? `$${a}M+` : `up to $${b}M`;
+    if (r.c === "PE" && (r.ind || r.sec || r.rmin != null || r.rmax != null || r.emin != null || r.emax != null || r.tx || r.geo || r.pc)) {
+      const cv = r.pcur ? ` (≈, stated in ${r.pcur})` : "";
+      const rng = (a, b) => a == null && b == null ? "" : (a != null && b != null ? `$${a}–${b}M` : a != null ? `$${a}M+` : `up to $${b}M`) + cv;
       const pfTxt = r.pf ? Object.entries(r.pf).sort((x, y) => y[1].length - x[1].length).map(([id, ns]) => `${BuyerEngine.CAP_LABEL[id]} (${ns.length}${ns.length >= 4 ? "+" : ""})`).join(", ") : "";
-      kv(sec("Investment criteria", "from their website and our review"), [["Industry focus", r.ind], ["Sectors of interest", r.sec], ["Portfolio in this list", pfTxt], ["Target revenue", rng(r.rmin, r.rmax)],
-        ["Target EBITDA", rng(r.emin, r.emax)], ["Transaction types", r.tx], ["Geography", r.geo]]);
+      const pc = r.pc || {};
+      const cs = sec("Investment criteria", pc.src ? "from their website, our review and PE firm lists" : "from their website and our review");
+      kv(cs, [["Industry focus", r.ind], ["Sectors of interest", r.sec], ["Portfolio in this list", pfTxt], ["Target revenue", rng(r.rmin, r.rmax)],
+        ["Target EBITDA", rng(r.emin, r.emax)], ["Target enterprise value", rng(r.evmin, r.evmax)], ["Equity cheque", rng(r.chmin, r.chmax)],
+        ["Deal types", pc.fit], ["Transaction types", r.tx], ["Ownership", pc.own], ["What they say", pc.crit], ["Stated sectors", pc.sect], ["Latest fund", pc.fund], ["Geography", r.geo]]);
+      if (pc.src) {
+        const p_ = el("p", "src-links"); p_.append("Sources: ");
+        pc.src.forEach((u, i) => { if (i) p_.append(", "); const a = el("a", null, /umbrex/.test(u) ? "Umbrex profile" : /privateequitylist/.test(u) ? "Private Equity List" : u.replace(/^https?:\/\//, "").split("/")[0]); a.href = u; a.target = "_blank"; a.rel = "noopener"; p_.append(a); });
+        p_.append(" (Dec 2026)"); cs.append(p_);
+      }
     }
     // 2b. said it is buying: self-reported acquisition appetite (SIA survey)
     if (r.aq) {
