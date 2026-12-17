@@ -324,6 +324,8 @@ dialog.up.deal .up-body { display: grid; grid-template-columns: 320px minmax(0, 
 .ppane.tabbed > .sec:first-child > h3 { display: none; }   /* the tab already names it */
 .ppane.tabbed > .sec:first-child { padding-top: 12px; }
 .poc-act .linkbtn[data-sure] { color: var(--bad); }
+.stale-note { display: flex; gap: 14px; align-items: flex-start; margin: 12px 24px 0; padding: 10px 14px; border: 1px solid color-mix(in srgb, var(--bad) 35%, var(--line)); border-radius: 8px; background: var(--bad-soft); color: var(--ink); font-size: 13.5px; line-height: 1.45; }
+.stale-note .linkbtn { margin-left: auto; flex: none; }
 .src-links { margin: 8px 0 0; font-size: 12.5px; color: var(--muted); }
 .poc-list { list-style: none; margin: 0; padding: 0; }
 .poc-list li { padding: 8px 0; border-bottom: 1px solid var(--line); }
@@ -2231,6 +2233,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
   // secure build: no data in the page. The buyer list loads from SharePoint after a Microsoft sign-in.
   const SECURE = VER === "secure";
   let LIST_VER = VER;
+  const PAGE_VER = (t => t.startsWith("__") ? VER : t)("v202612170020");   // when this page was built (build_page.py fills it in)
   const rawData = dataEl.textContent;
   const SLOT_VER = "__VER" + "SLOT__", SLOT_DATA = "__DATA" + "SLOT__";
   dataEl.setAttribute("data-version", SLOT_VER); dataEl.textContent = SLOT_DATA;
@@ -3338,7 +3341,33 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
     BUILTIN_DEALS = j.deals || {}; delete BUILTIN_DEALS._note; refreshDeals();
     LIST_VER = j.version || LIST_VER;
     boot(j.buyers);
+    checkListFile(meta, path).catch(() => {});
     return true;
+  }
+  // The list in SharePoint must be the one built with this page. If it's older, say so, and look for a newer copy that
+  // was uploaded under another name (a browser saves a second download as "buyer-intelligence-data (1).json").
+  async function checkListFile(meta, path) {
+    const day = v => { const d = /^v(\d{4})(\d{2})(\d{2})/.exec(v || ""); return d ? new Date(+d[1], +d[2] - 1, +d[3]).toLocaleDateString("en-US", { month: "short", day: "numeric" }) : "?"; };
+    const older = /^v\d{12}$/.test(PAGE_VER) && /^v\d{12}$/.test(LIST_VER) && LIST_VER < PAGE_VER;
+    let other = [];
+    try {
+      const r = await graph(`/drives/${driveId}/root:/${encodeURIComponent(SP.folder)}:/children?$select=name,lastModifiedDateTime,size&$top=200`);
+      if (r.ok) {
+        const items = (await r.json()).value || [];
+        other = items.filter(f => f.name !== DATA_FILE && /^buyer-intelligence-data.*\.json$/i.test(f.name) && String(f.lastModifiedDateTime) > String(meta.lastModifiedDateTime));
+      }
+    } catch (e) {}
+    if (!older && !other.length) return;
+    const box = el("div", "stale-note"); box.setAttribute("role", "status");
+    const when = meta.lastModifiedDateTime ? new Date(meta.lastModifiedDateTime).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "";
+    let msg = `The buyer list in SharePoint is from ${day(LIST_VER)}` + (older ? `, older than this page (${day(PAGE_VER)}), so recent additions don't show.` : ".");
+    if (other.length) msg += ` A newer copy is in the folder as “${other.map(f => f.name).join("”, “")}”. Delete the old ${DATA_FILE} and rename the new copy to exactly ${DATA_FILE}, then reload.`;
+    else msg += ` Upload the latest ${DATA_FILE} to Pipeline 2026 › Documents › ${SP.folder}, replacing the file there (its name must stay exactly ${DATA_FILE}), then reload.`;
+    if (when) msg += ` (The file there was last changed ${when}.)`;
+    box.append(el("span", null, msg));
+    const x = el("button", "linkbtn", "Dismiss"); x.type = "button"; x.onclick = () => box.remove(); box.append(x);
+    const anchor = $("q").closest("form") || $("q").parentElement;
+    anchor.parentElement.insertBefore(box, anchor);
   }
   if (SECURE) {
     $("gateBtn").onclick = () => msalApp && msalApp.loginRedirect({ scopes: SP.scopes });
