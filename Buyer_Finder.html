@@ -4751,13 +4751,71 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
       more.onclick = () => { deal.n += 300; renderDealMain(); }; main.append(more);
     }
   }
+  // a contact's location as "NY,US" for the US, otherwise the country's name
+  const CC_ST = { alabama: "AL", alaska: "AK", arizona: "AZ", arkansas: "AR", california: "CA", colorado: "CO", connecticut: "CT", delaware: "DE",
+    "district of columbia": "DC", florida: "FL", georgia: "GA", hawaii: "HI", idaho: "ID", illinois: "IL", indiana: "IN", iowa: "IA", kansas: "KS",
+    kentucky: "KY", louisiana: "LA", maine: "ME", maryland: "MD", massachusetts: "MA", michigan: "MI", minnesota: "MN", mississippi: "MS",
+    missouri: "MO", montana: "MT", nebraska: "NE", nevada: "NV", "new hampshire": "NH", "new jersey": "NJ", "new mexico": "NM", "new york": "NY",
+    "north carolina": "NC", "north dakota": "ND", ohio: "OH", oklahoma: "OK", oregon: "OR", pennsylvania: "PA", "rhode island": "RI",
+    "south carolina": "SC", "south dakota": "SD", tennessee: "TN", texas: "TX", utah: "UT", vermont: "VT", virginia: "VA", washington: "WA",
+    "west virginia": "WV", wisconsin: "WI", wyoming: "WY" };
+  const CC_CODES = new Set(Object.values(CC_ST));
+  const CC_FIX = { uk: "United Kingdom", "u.k.": "United Kingdom", england: "United Kingdom", scotland: "United Kingdom", uae: "United Arab Emirates",
+    atralia: "Australia", aus: "Australia", ind: "India", deutschland: "Germany", holland: "Netherlands", "the netherlands": "Netherlands",
+    london: "United Kingdom", bangalore: "India", bengaluru: "India", mumbai: "India", "new delhi": "India", delhi: "India", hyderabad: "India",
+    pune: "India", chennai: "India", toronto: "Canada", paris: "France", singapore: "Singapore", "hong kong": "Hong Kong", dubai: "United Arab Emirates", tokyo: "Japan" };
+  function contactCountry(loc) {
+    const t = String(loc || "").replace(/\s+/g, " ").trim(); if (!t) return "";
+    const parts = t.split(/\s*[,/|;]\s*|\s+-\s+/).map(x => x.trim()).filter(Boolean);
+    const isUS = parts.some(x => /^(us|usa|u\.s\.a?\.?|united states( of america)?|america)$/i.test(x));
+    let st = "";
+    for (const x of parts) {
+      if (/^[A-Za-z]{2}$/.test(x) && CC_CODES.has(x.toUpperCase())) { st = x.toUpperCase(); break; }
+      const nm = CC_ST[x.toLowerCase()]; if (nm) { st = nm; break; }
+    }
+    const other = parts.filter(x => !/^(us|usa|u\.s\.a?\.?|united states( of america)?|america)$/i.test(x) && !(CC_CODES.has(x.toUpperCase()) && x.length === 2) && !CC_ST[x.toLowerCase()]);
+    // "CA" alone is California, but "Toronto, CA" or "CA, Canada" is Canada
+    const foreign = other.map(x => CC_FIX[x.toLowerCase()] || x).find(x => /^(canada|india|germany|united kingdom|france|israel|china|singapore|japan|australia|netherlands|sweden|switzerland|spain|italy|ireland|brazil|poland|mexico|belgium|denmark|norway|finland|austria|south africa|new zealand|united arab emirates|hong kong|korea|south korea|portugal|argentina|chile|colombia|philippines|indonesia|malaysia|vietnam|thailand|turkey|egypt|nigeria|kenya|saudi arabia|qatar|luxembourg|czech republic|romania|hungary|greece|ukraine|estonia|latvia|lithuania|taiwan|pakistan|bangladesh|sri lanka)$/i.test(x));
+    if (foreign && !isUS) return foreign;
+    if (st) return st + ",US";
+    if (isUS) return "US";
+    const last = other[other.length - 1] || t;
+    return CC_FIX[last.toLowerCase()] || last;
+  }
   function exportDeal() {
     const p = dealProject(), rows = dealRows();
-    const aoa = [["Rank", "Company", "Domain", "Type", "Angle", "Score (likely to engage)", "Fit score", "Why", "Revenue $M", "Employees", "Country", "Owned by", p ? "Stage on " + p : "Stage", "Do not contact"]];
-    rows.forEach((x, i) => aoa.push([i + 1, x.r.n, x.r.d || "", x.r.c || "", BuyerEngine.THESES[x.thesis] || "", x.score, x.fitScore, x.why.join(" · "),
-      x.r.r != null ? x.r.r : "", x.r.e != null ? x.r.e : "", x.r.co || "", x.r.p || "", x.here || (p ? "Not contacted" : ""), x.dnc ? "Yes" : ""]));
+    const SEG = { product: "Product", services: "Service", both: "Product + Service", nontech: "Non-tech" };
+    const prio = s => s >= 70 ? "High" : s >= 50 ? "Medium" : "Low";
+    const parentUrl = r => { if (!r.p) return ""; const pd = (r.pd || [])[0]; if (pd) return pd; const o = data.find(x => x.n === r.p && x.d); return o ? o.d : ""; };
+    // the furthest stage this buyer reached on our other projects, from CIM on (Closure, DD, LOI, IOI, MM, MC, BC, CIM)
+    const ORDER = ["Closure", "DD", "LOI", "IOI", "MM", "MC", "BC", "CIM"];
+    const furthest = r => {
+      let best = 99, projs = [];
+      for (const [pj, st] of Object.entries(r.pj || {})) {
+        if (pj === p) continue;
+        const i = ORDER.indexOf(BuyerEngine.stageCat(st)); if (i < 0) continue;
+        if (i < best) { best = i; projs = [pj]; } else if (i === best) projs.push(pj);
+      }
+      return best === 99 ? ["", ""] : [ORDER[best], projs.sort().join(", ")];
+    };
+    const nPoc = Math.min(10, Math.max(1, ...rows.map(x => (x.r.poc || []).length)));
+    const POCF = [["fn", "First Name"], ["ln", "Last Name"], ["t", "Designation"], ["em", "Email"], ["li", "Linkedin Page"], ["ph", "Phone Number"], ["loc", "Contact Country"]];
+    const head = ["Priority (High/Medium/Low)", "Rationale/Synergy", "Company Name", "Domain Name", "Country", "State", "Ownership (Private/Public)", "Emp Size", "Revenue ($) Mn",
+      "Buyer Category (SB/PE/PE Port/FO/SF/VC)", "Parent Company", "Parent Company Url", "Business Segment (Product/Service)", "Business Model", "Specialization"];
+    for (let i = 1; i <= nPoc; i++) POCF.forEach(([, l], j) => head.push(i === 1 ? (j === 0 ? "POC1 First Name" : l) : `POC${i} ${l}`));
+    head.push("Stage", "Project");
+    const aoa = [head];
+    rows.forEach(x => {
+      const r = x.r, line = [prio(x.score), x.why.join("; "), r.n, r.d || "", r.co || "", r.st || "", r.o || "", r.e != null ? r.e : "", r.r != null ? r.r : "",
+        r.c || "", r.p || "", parentUrl(r), ["PE", "VC", "FO", "SF"].includes(r.c) ? "Investor" : SEG[r.pm] || (/hybrid/i.test(r.sg || "") ? "Product + Service" : /product/i.test(r.sg || "") ? "Product" : /service/i.test(r.sg || "") ? "Service" : ""),
+        r.m || "", r.sp || ""];
+      for (let i = 0; i < nPoc; i++) { const c = (r.poc || [])[i] || {}; POCF.forEach(([f]) => line.push(f === "loc" ? contactCountry(c.loc) : c[f] || "")); }
+      line.push(...furthest(r));
+      aoa.push(line);
+    });
     const wb = XLSX.utils.book_new(), ws = XLSX.utils.aoa_to_sheet(aoa);
-    ws["!cols"] = [6, 34, 24, 18, 22, 10, 8, 90, 10, 10, 12, 24, 22, 10].map(w => ({ wch: w }));
+    ws["!cols"] = [12, 70, 30, 24, 14, 8, 12, 10, 12, 14, 26, 22, 16, 14, 24, ...Array.from({ length: nPoc }, () => [14, 16, 30, 30, 36, 18, 14]).flat(), 10, 26].map(w => ({ wch: w }));
+    ws["!freeze"] = { xSplit: 3, ySplit: 1 };
     XLSX.utils.book_append_sheet(wb, ws, "Buyers");
     const prof = [["Mandate", deal.key === "_new" ? "New deal" : "Project " + deal.key], ["Description", deal.D.title || ""],
       ["What it does", Object.keys(deal.D.caps || {}).map(capLab).join(", ")], ["Buyers that would add it", Object.keys(deal.D.adj || {}).map(capLab).join(", ")],
