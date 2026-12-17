@@ -158,6 +158,10 @@ svg { flex: none; }
 .psec-h .n { margin-left: auto; color: var(--muted); font-size: 12px; font-weight: 500; }
 .psub-h { display: flex; align-items: center; gap: 9px; padding: 6px 7px 3px 24px; font-size: 12.5px; font-weight: 600; color: var(--ink-2, var(--ink)); cursor: pointer; }
 .psub-h input { accent-color: var(--accent); width: 14px; height: 14px; margin: 0; }
+.pmbox { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 14px; margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--line); }
+.pm-field { display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; color: var(--muted); }
+.pm-src { grid-column: 1 / -1; margin: 0; font-size: 12px; color: var(--muted); }
+.pm-tag { font-size: 11.5px; font-weight: 500; color: var(--muted); padding: 1px 7px; border: 1px solid var(--line); border-radius: 10px; white-space: nowrap; }
 .psub-h .n { margin-left: auto; color: var(--muted); font-size: 12px; font-weight: 500; }
 .psec-h { border-top: 1px solid var(--line); margin-top: 6px; }
 .pcols + .psec-h { border-top: 0; margin-top: 0; }
@@ -1203,6 +1207,12 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
   }
 
   // ---------- topics: what a buyer does
+  // product company, services firm, or both: the reviewed/classified pm first, then the recorded model and segment
+  function kindOf(r) {
+    if (r.pm) return r.pm === "product" ? "prod" : r.pm === "services" ? "svc" : r.pm === "both" ? "both" : "other";
+    return ["SaaS", "Software", "Hardware"].includes(r.m) || r.sg === "Product" ? "prod" : r.m === "Services" || /service/i.test(r.sg || "") ? "svc" : "other";
+  }
+  const audOk = (r, want) => r.aud === want || r.aud === "both";
   const TOPICS = [
     { id: "itsvc", label: "IT Services", specs: ["IT Services"],
       related: ["Managed Services (MSP)", "Digital Transformation", "Application Development", "Cloud", "Consulting", "Testing / QA", "Product Engineering"],
@@ -1216,6 +1226,10 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
     { id: "cyber", label: "Cybersecurity", specs: ["Cybersecurity"], related: ["Managed Services (MSP)", "Infrastructure & Network"],
       terms: ["cyber", "cybersecurity", "cyber security", "security", "infosec", "information security", "mssp", "soc", "grc", "identity", "zero trust"],
       text: ["cyber", "security", "secure"] },
+    { id: "consec", label: "Consumer security", specs: ["Cybersecurity"], aud: "consumer", related: ["Software / SaaS"],
+      terms: ["consumer security", "consumer cyber", "consumer cybersecurity", "parental control", "parental controls", "family safety", "child safety",
+              "online safety", "digital safety", "antivirus", "anti virus", "identity theft protection", "identity protection", "consumer vpn", "password manager"],
+      text: ["parental control", "antivirus", "family safety", "identity theft", "online safety", "password manager", "vpn"], tags: ["cyber"] },
     { id: "saas", label: "Software / SaaS", specs: ["Software / SaaS", "Vertical Software"],
       related: ["ERP", "CRM", "HCM / HR Tech", "MarTech / AdTech", "ITSM / Workflow", "Fintech / Payments", "Healthtech", "EdTech", "Supply Chain", "AI / ML"],
       terms: ["saas", "software", "software company", "software companies", "software vendor", "software vendors", "isv", "isvs", "b2b software", "enterprise software"],
@@ -1564,6 +1578,15 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
       const rx = wordRx(t);
       if (rx.test(q) && !(o === "Private" && /private equity/.test(raw.toLowerCase()) && !/\bprivate (companies|company|held|owned)\b/.test(q))) { out.own = o; cut(new RegExp(rx.source, "gi")); break; }
     }
+    // product companies or services firms; who they sell to (consumers, businesses)
+    for (const [k, rx] of [["prod", /\b(product|products)[ -](based |led )?(companies|company|firms|vendors|businesses)\b|\bproduct[ -]based\b/],
+                           ["svc", /\b(service|services)[ -](based|led)\b|\bservices (companies|firms|businesses)\b|\bservice (companies|firms|providers)\b/]]) {
+      if (rx.test(q)) { out.kind = k; cut(new RegExp(rx.source, "g")); }
+    }
+    if (/\b(b2c|d2c|dtc|direct to consumer|consumer facing|sell(s|ing)? to consumers|for consumers|consumer apps?|consumer software)\b/.test(q)) {
+      out.aud = "consumer"; cut(/\b(b2c|d2c|dtc|direct to consumer|consumer facing|sell(s|ing)? to consumers|for consumers)\b/g);
+      if (/\bconsumer (apps?|software)\b/.test(q)) { cut(/\bconsumer\b/g); }
+    } else if (/\b(b2b|sell(s|ing)? to businesses|enterprise focused)\b/.test(q)) { out.aud = "business"; cut(/\b(b2b|sell(s|ing)? to businesses|enterprise focused)\b/g); }
     // a PE query that talks about target revenue means the firm's investment criteria
     if (out.cats.length === 1 && out.cats[0] === "PE" && out.rev && /invest|target|criteria|portfolio|acquire|look/.test(raw.toLowerCase())) { out.tgtRev = out.rev; out.rev = null; }
     else if (out.cats.length === 1 && out.cats[0] === "PE" && out.rev) { out.tgtRev = out.rev; out.rev = null; }
@@ -1700,6 +1723,8 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
       if (panel.intent && panel.intent.size && !((panel.intent.has("sia") && r.aq) || (panel.intent.has("sap") && (r.mi || []).some(m => m.tp === "sap" && MI_RANK[m.k])) || (panel.intent.has("news12") && ndBuys(r, 12).length) || [...panel.intent].some(v => { const m = /^bu:([^:]+)(?::(\w+))?$/.exec(v); return m && r.bu && r.bu[m[1]] && (!m[2] || r.bu[m[1]].pri === m[2]); }))) continue;
       if (panel.cats && panel.cats.size && !panel.cats.has(r.c || "(blank)")) continue;
       if (panel.models && panel.models.size && !panel.models.has(r.m === "Software" ? "SaaS" : r.m || "(blank)")) continue;
+      if (panel.pms && panel.pms.size && !panel.pms.has(r.pm || "(blank)")) continue;
+      if (panel.auds && panel.auds.size && !panel.auds.has(r.aud || "(blank)")) continue;
       if (panel.specs && panel.specs.size) {
         const have = panel.also === false ? r._capP : r._capL;
         if (![...panel.specs].some(v => v === "(blank)" ? !have.size : have.has(v))) continue;
@@ -1803,9 +1828,13 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
         // a sector search shows real players; buyers that only mention it wait behind "show them"
         // capabilities with no topic of their own (partners, niches, industries) have only these signals: keep the mentions, ranked Low
         if (panel.weak === false && ev < 2 && !P.topics.every(t => t.keepMentions)) { stats.weak++; continue; }
-        kind = inv ? "inv" : ["SaaS", "Software", "Hardware"].includes(r.m) || r.sg === "Product" ? "prod" : r.m === "Services" || /service/i.test(r.sg || "") ? "svc" : "other";
-        stats[kind === "inv" ? "other" : kind]++;
-        if (panel.kind && kind !== panel.kind) continue;
+        kind = inv ? "inv" : kindOf(r);
+        if (kind === "both") { stats.prod++; stats.svc++; } else stats[kind === "inv" ? "other" : kind]++;
+        const wantKind = panel.kind || P.kind;
+        if (wantKind && kind !== wantKind && kind !== "both") continue;
+        // who it sells to: a consumer search wants sellers to consumers; a business search the rest
+        const wantAud = P.aud || (P.topics.find(t => t.aud) || {}).aud;
+        if (wantAud && !inv && !audOk(r, wantAud)) { stats.aud = (stats.aud || 0) + 1; continue; }
       }
       if (words.length) {
         let hits = 0, s = 0, fz = 0;
@@ -2082,6 +2111,20 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
         else if (reg === "US" || reg === "EU") geo = 0.88;
         else geo = 0.78;
       }
+      // ---- product or services, and who it sells to: a services firm rarely buys a product company, and a buyer that only
+      // sells to businesses rarely buys a consumer app (and the other way round)
+      let pmF = 1, audF = 1;
+      if (!inv) {
+        const dk = D.pm || (/saas|software|product/.test(D.model || "") ? "product" : /services|staffing|agency/.test(D.model || "") ? "services" : D.model === "mixed" ? "both" : null);
+        const bk = r.pm;
+        if (dk && bk && bk !== "nontech" && dk !== "both" && bk !== "both" && dk !== bk) pmF = dk === "product" ? 0.72 : 0.85;
+        if (D.aud && r.aud) {
+          if (D.aud === "consumer") {
+            if (r.aud === "consumer" || r.aud === "both") { audF = 1.08; why.push(r.aud === "consumer" ? "Sells to consumers, like the target" : "Sells to consumers as well as businesses"); }
+            else audF = 0.75;
+          } else if (D.aud === "business" && r.aud === "consumer") audF = 0.8;
+        }
+      }
       // ---- combine: fit (strongest angle leads, the others add) x size x geography, plus history and activity
       const vals = Object.entries(th).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]);
       // a buyer already in process on this mandate always stays on its list, however it scores on paper
@@ -2091,7 +2134,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
       const fit = Math.min(1, lead + (W.rest || 0.3) * rest);
       // strategics are picked on fit more than on past activity; funds re-engage across many of our deals
       const wf = inv ? W.fit : (W.sfit || W.fit), wh = inv ? W.hist : (W.shist || W.hist), wa = inv ? W.act : (W.sact || W.act);
-      const fitPts = wf * fit * Math.min(1, size) * geo + (size > 1 ? wf * 0.1 * fit : 0);
+      const fitPts = wf * fit * Math.min(1, size) * geo * pmF * Math.min(1, audF) + (size > 1 ? wf * 0.1 * fit : 0) + (audF > 1 ? wf * 0.08 * fit : 0);
       const histPts = wh * hp, actPts = wa * act;
       // said it's buying: a staffing mandate and a buyer that told SIA it wants staffing firms, more when the segment matches
       let aqPts = 0;
@@ -2123,7 +2166,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
       if (passWhy) why.push(passWhy);
       if (sizeWhy) why.push(sizeWhy);
       if (inProc && !why.length) why.push("Engaged on this mandate, though a weak fit on paper");
-      const fitScore = Math.round(Math.max(0, Math.min(0.99, (lead + (W.rest || 0.3) * rest) / 1.3 * Math.min(1.05, size) * geo)) * 100);
+      const fitScore = Math.round(Math.max(0, Math.min(0.99, (lead + (W.rest || 0.3) * rest) / 1.3 * Math.min(1.05, size) * geo * pmF * audF)) * 100);
       out.push({ r, score, fitScore, thesis: vals[0][0], theses: vals.filter(([, v]) => v >= 0.3).map(([k]) => k), why, dnc, here: hereStage, fit, hist: hp, act, wins });
     }
     out.sort((a, b) => b.score - a.score || (b.r.r || 0) - (a.r.r || 0));
@@ -2233,7 +2276,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
   // secure build: no data in the page. The buyer list loads from SharePoint after a Microsoft sign-in.
   const SECURE = VER === "secure";
   let LIST_VER = VER;
-  const PAGE_VER = (t => t.startsWith("__") ? VER : t)("v202612170020");   // when this page was built (build_page.py fills it in)
+  const PAGE_VER = (t => t.startsWith("__") ? VER : t)("v202612170105");   // when this page was built (build_page.py fills it in)
   const rawData = dataEl.textContent;
   const SLOT_VER = "__VER" + "SLOT__", SLOT_DATA = "__DATA" + "SLOT__";
   dataEl.setAttribute("data-version", SLOT_VER); dataEl.textContent = SLOT_DATA;
@@ -2276,7 +2319,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
   const STAGE_NAMES = { Closure: "Deal closed", DD: "Due diligence", LOI: "Letter of intent", IOI: "Indication of interest", MM: "Management meeting", MC: "Management call", BC: "Banker call", CIM: "Info memo sent" }; // [id, label, rx] in pipeline order DD..CIM
 
   let engine = null, data = [], parsed = null, results = [], shown = 0, sample = null, downloads = null, projects = [];
-  const panel = { cats: new Set(), specs: new Set(), countries: new Set(), models: new Set(), own: new Set(), intent: new Set(), projects: new Set(), stages: new Set(),
+  const panel = { cats: new Set(), specs: new Set(), countries: new Set(), models: new Set(), pms: new Set(), auds: new Set(), own: new Set(), intent: new Set(), projects: new Set(), stages: new Set(),
     revMin: null, revMax: null, empMin: null, empMax: null, related: true, also: true, uploaded: false,
     weak: false,   // sector searches: buyers that only mention the sector stay hidden until asked for
     kind: null };  // sector searches: "prod" software and products, "svc" services
@@ -2371,7 +2414,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
   function panelState(skip) {
     const p = { related: panel.related, also: panel.also, revMin: panel.revMin, revMax: panel.revMax, empMin: panel.empMin, empMax: panel.empMax,
       weak: panel.weak, kind: skip === "kind" ? null : panel.kind };
-    ["cats", "specs", "countries", "models", "own", "intent", "projects", "stages"].forEach(k => { p[k] = k === skip ? new Set() : panel[k]; });
+    ["cats", "specs", "countries", "models", "pms", "auds", "own", "intent", "projects", "stages"].forEach(k => { p[k] = k === skip ? new Set() : panel[k]; });
     // a project named in the search box narrows the stage filter the same way a ticked project does
     if (skip !== "projects" && !panel.projects.size && focusProjects.length) p.projects = new Set(focusProjects);
     if (skip === "rev") p.revMin = p.revMax = null;
@@ -2563,7 +2606,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
     const names = { cats: v => catLabel(v), stages: v => v, specs: v => v === "(blank)" ? "Not recorded" : v, countries: v => v === "(blank)" ? "Not recorded" : v };
     if (key === "rev") return panel.revMin != null || panel.revMax != null ? rangeText(panel.revMin, panel.revMax, "$", "M") : "";
     if (key === "emp") return panel.empMin != null || panel.empMax != null ? rangeText(panel.empMin, panel.empMax, "", "") : "";
-    if (key === "more") { const n = panel.models.size + panel.own.size + panel.intent.size; return n ? String(n) : ""; }
+    if (key === "more") { const n = panel.models.size + panel.pms.size + panel.auds.size + panel.own.size + panel.intent.size; return n ? String(n) : ""; }
     const s = panel[key]; if (!s.size) return "";
     if (s.size === 1) { const v = [...s][0]; return (names[key] || (x => x))(v); }
     return `${s.size} selected`;
@@ -2585,7 +2628,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
     if (any || panel.uploaded) { const c = el("button", "linkbtn", "Clear filters"); c.type = "button"; c.onclick = clearFilters; bar.append(c); }
   }
   function resetPanel() {
-    ["cats", "specs", "countries", "models", "own", "intent", "projects", "stages"].forEach(k => panel[k].clear());
+    ["cats", "specs", "countries", "models", "pms", "auds", "own", "intent", "projects", "stages"].forEach(k => panel[k].clear());
     panel.revMin = panel.revMax = panel.empMin = panel.empMax = null; panel.uploaded = false; closePop();
   }
   function clearFilters() { resetPanel(); refresh(); }
@@ -2597,7 +2640,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
     const clr = el("button", "linkbtn", "Clear"); clr.type = "button";
     clr.onclick = () => {
       if (key === "rev") panel.revMin = panel.revMax = null; else if (key === "emp") panel.empMin = panel.empMax = null;
-      else if (key === "more") { panel.models.clear(); panel.own.clear(); panel.intent.clear(); } else panel[key].clear();
+      else if (key === "more") { panel.models.clear(); panel.pms.clear(); panel.auds.clear(); panel.own.clear(); panel.intent.clear(); } else panel[key].clear();
       if (pop.querySelector(".pop-find")) pop.querySelector(".pop-find").value = "";
       buildRange(); refresh();
     };
@@ -2672,12 +2715,12 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
       const byName = (a, b) => (!a) - (!b) || a.localeCompare(b);
       const cust = customSubs();
       const customSecs = [...new Set([...Object.values(PSEC).map(v => v.s), ...cust.values()].filter(x => x && !SECTORS.includes(x)))].sort();
-      const groupBox = (cls, items, label, n, aria) => {
+      const groupBox = (cls, items, label, n, aria, tag) => {
         const gh = el("label", cls); const gcb = el("input"); gcb.type = "checkbox";
         const on = items.filter(p => panel.projects.has(p)).length;
         gcb.checked = on === items.length; gcb.indeterminate = on > 0 && on < items.length; gcb.setAttribute("aria-label", aria);
         gcb.onchange = () => { items.forEach(p => gcb.checked ? panel.projects.add(p) : panel.projects.delete(p)); refresh(); };
-        gh.append(gcb, el("span", "psec-name", label), el("span", "n", n)); return gh;
+        gh.append(gcb, el("span", "psec-name", label)); if (tag) gh.append(el("span", "pm-tag", tag)); gh.append(el("span", "n", n)); return gh;
       };
       const newInput = (sel, ph, save) => {
         const inp = el("input", "psel-new"); inp.placeholder = ph; inp.setAttribute("aria-label", ph);
@@ -2729,7 +2772,9 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
         list.append(groupBox("psec-h", all, sc || "No sector yet", plural(all.length, "project"), `All ${sc || "projects with no sector"}`));
         for (const sb of [...subs.keys()].sort(byName)) {
           const items = subs.get(sb).sort((a, b) => (panel.projects.has(b) - panel.projects.has(a)) || a.localeCompare(b));
-          if (sc && (sb || subs.size > 1)) list.append(groupBox("psub-h", items, sb || "No sub-sector yet", fmtN(items.length), `All ${sb || "with no sub-sector"} in ${sc}`));
+          const sx = SUB_OF.get(sb);
+          const tag = sx && sx[4] ? PM_LABEL[sx[4]] + (sx[5] ? ", sells to " + AUD_LABEL[sx[5]].toLowerCase() : "") : "";
+          if (sc && (sb || subs.size > 1)) list.append(groupBox("psub-h", items, sb || "No sub-sector yet", fmtN(items.length), `All ${sb || "with no sub-sector"} in ${sc}`, tag));
           items.forEach(p => list.append(row(p, sc, sb)));
         }
       }
@@ -2744,7 +2789,14 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
       entries.forEach(([v, n]) => list.append(optRow(key, v, key === "cats" ? catLabel(v) + (CAT_FULL[v] ? " (" + CAT_FULL[v] + ")" : "") : v === "(blank)" ? "Not recorded" : v, n, key === "cats" ? CAT_DOT[v] : null)));
       if (!entries.length) list.append(el("div", "pop-sub", "Nothing matches that."));
     } else if (key === "more") {
-      list.append(el("div", "pop-sub", "Business model (operating companies)"));
+      list.append(el("div", "pop-sub", "Product or services (operating companies)"));
+      const pmc = facetCounts("pms", "pm");
+      [["product", "Product companies"], ["services", "Services firms"], ["both", "Both product and services"], ["nontech", "Non-tech"]]
+        .forEach(([v, l]) => list.append(optRow("pms", v, l, pmc.get(v) || 0)));
+      list.append(el("div", "pop-sub", "Sells to"));
+      const auc = facetCounts("auds", "aud");
+      [["consumer", "Consumers"], ["business", "Businesses"], ["both", "Consumers and businesses"]].forEach(([v, l]) => list.append(optRow("auds", v, l, auc.get(v) || 0)));
+      list.append(el("div", "pop-sub", "Business model (as recorded)"));
       const mc = facetCounts("models", "m");
       const MODELS = [["Services", "Services"], ["SaaS", "Software / SaaS"], ["Hardware", "Hardware"], ["Non-Tech", "Non-tech"]];
       MODELS.map(([v, l]) => [v, l, (mc.get(v) || 0) + (v === "SaaS" ? mc.get("Software") || 0 : 0)]).sort((a, b) => b[2] - a[2])
@@ -2899,42 +2951,46 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
   // Each sub-sector carries the capabilities and partner ecosystems it stands for, so a project's buyers count as
   // engaged on that kind of deal (sector searches, "engaged on similar deals" for the next mandate).
   const SUBS = [
-    ["IT Services", "ServiceNow / ITSM", { itsm: 1, itsvc: 0.5 }, { p_snow: 1 }],
-    ["IT Services", "Atlassian / Work Management", { itsm: 1, dt: 0.6 }, { p_atl: 1, p_mon: 0.8 }],
-    ["IT Services", "ITSM / Workflow", { itsm: 1, dt: 0.5 }, {}],
-    ["IT Services", "Salesforce / CRM Services", { crm: 1, itsvc: 0.5 }, { p_sfdc: 1 }],
-    ["IT Services", "SAP / ERP Services", { erp: 1, itsvc: 0.5 }, { p_sap: 1 }],
-    ["IT Services", "Microsoft / Cloud Services", { cloud: 1, itsvc: 0.5 }, { p_msft: 1 }],
-    ["IT Services", "Managed Services (MSP)", { msp: 1, itsvc: 0.6 }, {}],
-    ["IT Services", "Intelligent Automation", { auto: 1 }, { p_rpa: 1 }],
-    ["IT Services", "IT Field Services / Asset Lifecycle", { fieldit: 1, msp: 0.6 }, {}],
-    ["IT Services", "Digital Transformation Consulting", { consult: 1, dt: 0.6 }, {}],
-    ["IT Services", "Software Development", { appdev: 1, itsvc: 0.5 }, {}],
-    ["IT Services", "Testing / QA", { qa: 1 }, {}],
-    ["Staffing", "IT Staffing", { itstf: 1, staff: 0.9 }, {}],
-    ["Staffing", "General / Commercial Staffing", { staff: 1 }, {}],
-    ["Staffing", "Healthcare Staffing", { staff: 1, hc: 0.6 }, {}],
-    ["Staffing", "Professional & Engineering Staffing", { staff: 1, eng: 0.4 }, {}],
-    ["Staffing", "RPO / Managed Staffing (MSP-VMS)", { staff: 1, bizsvc: 0.5 }, {}],
-    ["HR & Workforce Solutions", "EOR / PEO / Global Payroll", { eor: 1, wfm: 0.6 }, {}],
-    ["HR & Workforce Solutions", "Workforce Management / HCM Tech", { wfm: 1, hr: 0.8 }, {}],
-    ["Digital Marketing & MarTech", "Digital Marketing Agency", { mktg: 1 }, {}],
-    ["Digital Marketing & MarTech", "MarTech / AdTech", { martech: 1 }, {}],
-    ["Digital Marketing & MarTech", "Loyalty & Incentives", { loyalty: 1, martech: 0.6 }, {}],
-    ["Digital Marketing & MarTech", "Recruitment Marketing", { recmkt: 1, martech: 0.6 }, {}],
-    ["Digital Marketing & MarTech", "3D / CGI Content", { viz: 1, mktg: 0.6 }, {}],
-    ["Healthcare", "Revenue Cycle Management", { rcm: 1, health: 0.9 }, {}],
-    ["Healthcare", "HealthTech", { health: 1 }, {}],
-    ["Data, Analytics & AI", "Data & Analytics", { data: 1 }, {}],
-    ["Data, Analytics & AI", "AI / ML", { ai: 1 }, {}],
-    ["Data, Analytics & AI", "Retail Execution / Shelf Analytics", { retailx: 1, ai: 0.6 }, {}],
-    ["Cybersecurity", "Cybersecurity", { cyber: 1 }, {}],
-    ["Software / SaaS", "CRM / SaaS", { saas: 0.8, crm: 0.6 }, {}],
-    ["Software / SaaS", "Vertical SaaS", { saas: 1 }, {}],
-    ["Procurement & Supply Chain", "Source-to-Pay", { procure: 1, scm: 0.6 }, {}],
-    ["Procurement & Supply Chain", "Supply Chain", { scm: 1 }, {}],
-    ["Product Engineering", "Hardware & Product Engineering", { eng: 1, hw: 0.8 }, {}],
-    ["Fintech", "Fintech / Payments", { fin: 1 }, {}],
+    // [sector, sub-sector, capabilities, partner ecosystems, product or services, who it sells to]
+    ["IT Services", "ServiceNow / ITSM", { itsm: 1, itsvc: 0.5 }, { p_snow: 1 }, "services", "business"],
+    ["IT Services", "Atlassian / Work Management", { itsm: 1, dt: 0.6 }, { p_atl: 1, p_mon: 0.8 }, "services", "business"],
+    ["IT Services", "ITSM / Workflow", { itsm: 1, dt: 0.5 }, {}, "services", "business"],
+    ["IT Services", "Salesforce / CRM Services", { crm: 1, itsvc: 0.5 }, { p_sfdc: 1 }, "services", "business"],
+    ["IT Services", "SAP / ERP Services", { erp: 1, itsvc: 0.5 }, { p_sap: 1 }, "services", "business"],
+    ["IT Services", "Microsoft / Cloud Services", { cloud: 1, itsvc: 0.5 }, { p_msft: 1 }, "services", "business"],
+    ["IT Services", "Managed Services (MSP)", { msp: 1, itsvc: 0.6 }, {}, "services", "business"],
+    ["IT Services", "Intelligent Automation", { auto: 1 }, { p_rpa: 1 }, "services", "business"],
+    ["IT Services", "IT Field Services / Asset Lifecycle", { fieldit: 1, msp: 0.6 }, {}, "services", "business"],
+    ["IT Services", "Digital Transformation Consulting", { consult: 1, dt: 0.6 }, {}, "services", "business"],
+    ["IT Services", "Software Development", { appdev: 1, itsvc: 0.5 }, {}, "services", "business"],
+    ["IT Services", "Testing / QA", { qa: 1 }, {}, "services", "business"],
+    ["Staffing", "IT Staffing", { itstf: 1, staff: 0.9 }, {}, "services", "business"],
+    ["Staffing", "General / Commercial Staffing", { staff: 1 }, {}, "services", "business"],
+    ["Staffing", "Healthcare Staffing", { staff: 1, hc: 0.6 }, {}, "services", "business"],
+    ["Staffing", "Professional & Engineering Staffing", { staff: 1, eng: 0.4 }, {}, "services", "business"],
+    ["Staffing", "RPO / Managed Staffing (MSP-VMS)", { staff: 1, bizsvc: 0.5 }, {}, "services", "business"],
+    ["HR & Workforce Solutions", "EOR / PEO / Global Payroll", { eor: 1, wfm: 0.6 }, {}, "services", "business"],
+    ["HR & Workforce Solutions", "Workforce Management / HCM Tech", { wfm: 1, hr: 0.8 }, {}, "product", "business"],
+    ["Digital Marketing & MarTech", "Digital Marketing Agency", { mktg: 1 }, {}, "services", "business"],
+    ["Digital Marketing & MarTech", "MarTech / AdTech", { martech: 1 }, {}, "product", "business"],
+    ["Digital Marketing & MarTech", "Loyalty & Incentives", { loyalty: 1, martech: 0.6 }, {}, "both", "business"],
+    ["Digital Marketing & MarTech", "Recruitment Marketing", { recmkt: 1, martech: 0.6 }, {}, "product", "business"],
+    ["Digital Marketing & MarTech", "3D / CGI Content", { viz: 1, mktg: 0.6 }, {}, "services", "business"],
+    ["Healthcare", "Revenue Cycle Management", { rcm: 1, health: 0.9 }, {}, "both", "business"],
+    ["Healthcare", "HealthTech", { health: 1 }, {}, "product", "business"],
+    ["Data, Analytics & AI", "Data & Analytics", { data: 1 }, {}, "both", "business"],
+    ["Data, Analytics & AI", "AI / ML", { ai: 1 }, {}, "product", "business"],
+    ["Data, Analytics & AI", "Retail Execution / Shelf Analytics", { retailx: 1, ai: 0.6 }, {}, "product", "business"],
+    ["Cybersecurity", "Enterprise Security Software", { cyber: 1 }, {}, "product", "business"],
+    ["Cybersecurity", "Managed Security Services (MSSP)", { cyber: 1, msp: 0.7 }, {}, "services", "business"],
+    ["Cybersecurity", "Consumer Security & Parental Control", { cyber: 1, saas: 0.6 }, {}, "product", "consumer"],
+    ["Software / SaaS", "CRM / SaaS", { saas: 0.8, crm: 0.6 }, {}, "product", "business"],
+    ["Software / SaaS", "Vertical SaaS", { saas: 1 }, {}, "product", "business"],
+    ["Software / SaaS", "Consumer Apps", { saas: 1 }, {}, "product", "consumer"],
+    ["Procurement & Supply Chain", "Source-to-Pay", { procure: 1, scm: 0.6 }, {}, "product", "business"],
+    ["Procurement & Supply Chain", "Supply Chain", { scm: 1 }, {}, "product", "business"],
+    ["Product Engineering", "Hardware & Product Engineering", { eng: 1, hw: 0.8 }, {}, "services", "business"],
+    ["Fintech", "Fintech / Payments", { fin: 1 }, {}, "product", ""],
   ];
   const SUB_OF = new Map(SUBS.map(x => [x[1], x]));
   const SECTORS = [...new Set(SUBS.map(x => x[0]))];
@@ -2943,11 +2999,11 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
     fieldit: "IT Field Services / Asset Lifecycle", consult: "Digital Transformation Consulting", msp: "Managed Services (MSP)",
     mktg: "Digital Marketing Agency", martech: "MarTech / AdTech", loyalty: "Loyalty & Incentives", recmkt: "Recruitment Marketing",
     viz: "3D / CGI Content", rcm: "Revenue Cycle Management", health: "HealthTech", data: "Data & Analytics", ai: "AI / ML",
-    retailx: "Retail Execution / Shelf Analytics", cyber: "Cybersecurity", procure: "Source-to-Pay", scm: "Supply Chain",
+    retailx: "Retail Execution / Shelf Analytics", cyber: "Enterprise Security Software", procure: "Source-to-Pay", scm: "Supply Chain",
     eng: "Hardware & Product Engineering", hw: "Hardware & Product Engineering", fin: "Fintech / Payments", appdev: "Software Development",
     qa: "Testing / QA", crm: "Salesforce / CRM Services", erp: "SAP / ERP Services", cloud: "Microsoft / Cloud Services" };
   const OLD_SECTOR = { "Staffing & Workforce": ["Staffing", ""], "Automation": ["IT Services", "Intelligent Automation"], "Consulting": ["IT Services", "Digital Transformation Consulting"] };
-  const OLD_SUB = { "General Staffing": "General / Commercial Staffing" };
+  const OLD_SUB = { "General Staffing": "General / Commercial Staffing", "Cybersecurity": "Enterprise Security Software" };
   function normPsec(v) {
     let s = String(v.s || ""), ss = String(v.ss || "");
     if (OLD_SUB[ss]) ss = OLD_SUB[ss];
@@ -2956,6 +3012,8 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
     return { s, ss, at: v.at };
   }
   for (const k of Object.keys(PSEC)) PSEC[k] = normPsec(PSEC[k]);
+  // starting sectors kept with the mandate profiles (in the signed-in data, not in this page's code)
+  let DEFAULT_PSEC = {};
   const hasPsec = p => Object.prototype.hasOwnProperty.call(PSEC, p);
   function defaultSub(p) {
     const D = (typeof DEALS === "object" && DEALS) ? DEALS[p] : null;
@@ -2966,16 +3024,24 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
     if (top[0] === "saas") return D.caps.crm ? "CRM / SaaS" : "Vertical SaaS";
     return CAP_SUB[top[0]] || "";
   }
-  const projSub = p => hasPsec(p) ? (PSEC[p].ss || "") : defaultSub(p);
+  const projSub = p => hasPsec(p) ? (PSEC[p].ss || "") : DEFAULT_PSEC[p] ? DEFAULT_PSEC[p][1] || "" : defaultSub(p);
   function projSector(p) {
     if (hasPsec(p)) { const e = PSEC[p]; return e.s || (SUB_OF.get(e.ss || "") || [""])[0]; }
+    if (DEFAULT_PSEC[p]) return DEFAULT_PSEC[p][0] || (SUB_OF.get(DEFAULT_PSEC[p][1] || "") || [""])[0];
     return (SUB_OF.get(defaultSub(p)) || [""])[0];
   }
   // sub-sectors someone typed in, with the sector they were filed under
   const customSubs = () => { const m = new Map(); Object.values(PSEC).forEach(v => { if (v.ss && !SUB_OF.has(v.ss)) m.set(v.ss, v.s || ""); }); return m; };
   const subSectorOf = ss => (SUB_OF.get(ss) || [customSubs().get(ss) || ""])[0];
   // what a project's sub-sector stands for, as a light profile for projects with no written profile
-  function subProfile(p) { const x = SUB_OF.get(projSub(p)); return x ? { caps: x[2], eco: x[3] } : null; }
+  function subProfile(p) { const x = SUB_OF.get(projSub(p)); return x ? { caps: x[2], eco: x[3], pm: x[4] || "", aud: x[5] || "" } : null; }
+  const PM_LABEL = { product: "Product", services: "Services", both: "Product + services" }, AUD_LABEL = { consumer: "Consumers", business: "Businesses", both: "Consumers + businesses" };
+  // a written profile, with the product/services and audience of its sub-sector where the profile doesn't say
+  function dealWithSub(k, D) {
+    D = D || DEALS[k]; if (!D) return D;
+    const sp = subProfile(k); if (!sp) return D;
+    return Object.assign({}, D, { pm: D.pm || (D.model ? "" : sp.pm), aud: D.aud || sp.aud });
+  }
   function simProfiles() {
     const o = {};
     for (const p of projects) if (!DEALS[p]) { const sp = subProfile(p); if (sp) o[p] = sp; }
@@ -3338,7 +3404,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
     (j.folded && j.folded.imports || []).forEach(x => FOLDED_I.add(x));
     (j.folded && j.folded.edits || []).forEach(x => FOLDED_E.add(x));
     batches = batches.filter(b => !FOLDED_I.has(b.id)); edits = edits.filter(ed => !isFoldedEdit(ed));
-    BUILTIN_DEALS = j.deals || {}; delete BUILTIN_DEALS._note; refreshDeals();
+    BUILTIN_DEALS = j.deals || {}; delete BUILTIN_DEALS._note; DEFAULT_PSEC = BUILTIN_DEALS._sectors || {}; delete BUILTIN_DEALS._sectors; refreshDeals();
     LIST_VER = j.version || LIST_VER;
     boot(j.buyers);
     checkListFile(meta, path).catch(() => {});
@@ -3639,7 +3705,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
     if (mandCache.has(r)) return mandCache.get(r);
     const out = [];
     Object.entries(DEALS).forEach(([k, D]) => {
-      const x = engine.matchDeal(D, { project: projects.includes(k) ? k : null, profiles: simProfiles(), only: [r] })[0];
+      const x = engine.matchDeal(dealWithSub(k, D), { project: projects.includes(k) ? k : null, profiles: simProfiles(), only: [r] })[0];
       if (x && x.score >= 30) out.push([k, D, x]);
     });
     out.sort((a, b) => b[2].score - a[2].score);
@@ -3789,9 +3855,36 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
     // 2. what it does
     const alsoTxt = Object.entries(r.cp || {}).filter(([id]) => !(r._caps && (r._caps.get(id) || "").includes("p")) && (inv || (BuyerEngine.CAP_GROUP[id] || "cap") === "cap"))
       .map(([id, s]) => BuyerEngine.CAP_LABEL[id] + (BuyerEngine.srcName(s) ? " (" + BuyerEngine.srcName(s) + ")" : "")).join(", ");
-    kv(sec(inv ? "What it invests in" : "What it does"), [["Specialization", r.sp], ["Business model", r.m], ["Segment", r.sg], [inv ? "Invests in" : "Also does", alsoTxt],
+    const wd = sec(inv ? "What it invests in" : "What it does");
+    kv(wd, [["Specialization", r.sp], ["Business model", inv || !r.pm ? r.m : null], ["Segment", inv || !r.pm ? r.sg : null], [inv ? "Invests in" : "Also does", alsoTxt],
       ...(inv ? [] : [["Industries served", alsoLabels(r, "vert").join(", ")], ["Technology partners", alsoLabels(r, "eco").join(", ")]]),
       ["Location", loc(r)]]);
+    // product or services, and who it sells to: editable, the team's choice syncs and wins over the automatic one
+    if (!inv) {
+      const box = el("div", "pmbox");
+      const SRC = { review: "checked by hand", model: "from its recorded business model", specialization: "from its specialization, not checked", website: "from its website's wording" };
+      const mk = (field, label, opts) => {
+        const lab = el("label", "pm-field"); lab.append(el("span", "pm-l", label));
+        const sel = el("select", "psel" + (r[field] ? "" : " unset")); sel.setAttribute("aria-label", `${label} for ${r.n}`);
+        [["", "Not known"], ...opts].forEach(([v, t]) => { const o = el("option", null, t); o.value = v; if ((r[field] || "") === v) o.selected = true; sel.append(o); });
+        sel.onchange = () => {
+          const k = keyOf(r), prev = { pm: r.pm == null ? null : r.pm, aud: r.aud == null ? null : r.aud, pms: r.pms == null ? null : r.pms, pmx: r.pmx == null ? null : r.pmx };
+          const set = { pm: field === "pm" ? sel.value || null : r.pm || null, aud: field === "aud" ? sel.value || null : r.aud || null, pms: "team", pmx: 1 };
+          const batch = { id: Date.now(), at: new Date().toISOString(), file: `${label}: ${r.n}`, added: 0, updated: 1, ops: [{ k, add: false, set, prev }] };
+          applyOps(batch.ops); batches.push(batch); persist(); afterDataChange();
+          openPanel(data[index.get(k)] || r);
+          toastAct(`${r.n}: ${label.toLowerCase()} set to ${sel.value ? sel.options[sel.selectedIndex].text.toLowerCase() : "not known"}.`, "Undo", () => {
+            const b2 = { id: Date.now(), at: new Date().toISOString(), file: `${label} undone: ${r.n}`, added: 0, updated: 1, ops: [{ k, add: false, set: prev, prev: set }] };
+            applyOps(b2.ops); batches.push(b2); persist(); afterDataChange(); openPanel(data[index.get(k)] || r);
+          });
+        };
+        lab.append(sel); return lab;
+      };
+      box.append(mk("pm", "Product or services", [["product", "Product company"], ["services", "Services firm"], ["both", "Both product and services"], ["nontech", "Non-tech"]]),
+                 mk("aud", "Sells to", [["consumer", "Consumers"], ["business", "Businesses"], ["both", "Consumers and businesses"]]));
+      if (r.pms) box.append(el("p", "pm-src", r.pms === "team" ? "Set by the team." : "Set automatically, " + (SRC[r.pms] || r.pms) + ". Change it if it's wrong."));
+      wd.append(box);
+    }
     if (r.c === "PE" && (r.ind || r.sec || r.rmin != null || r.rmax != null || r.emin != null || r.emax != null || r.tx || r.geo || r.pc)) {
       const cv = r.pcur ? ` (≈, stated in ${r.pcur})` : "";
       const rng = (a, b) => a == null && b == null ? "" : (a != null && b != null ? `$${a}–${b}M` : a != null ? `$${a}M+` : `up to $${b}M`) + cv;
@@ -4052,7 +4145,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
   }
   // ---------- find buyers for a deal: the buyer universe for a mandate, built the way a banker builds it
   let BUILTIN_DEALS = {};
-  try { BUILTIN_DEALS = JSON.parse(($("deal-profiles") || {}).textContent || "{}"); delete BUILTIN_DEALS._note; } catch (e) { BUILTIN_DEALS = {}; }
+  try { BUILTIN_DEALS = JSON.parse(($("deal-profiles") || {}).textContent || "{}"); delete BUILTIN_DEALS._note; DEFAULT_PSEC = BUILTIN_DEALS._sectors || {}; delete BUILTIN_DEALS._sectors; } catch (e) { BUILTIN_DEALS = {}; }
   let DEALS = {};
   // what each mandate's target is (its main capabilities, end markets and platforms), so a sector search can credit
   // buyers that engaged with us on deals in that sector
@@ -4097,7 +4190,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
   function dealProject() { return deal.key && deal.key !== "_new" && projects.includes(deal.key) ? deal.key : null; }
   function runDeal() {
     if (!deal.D) { deal.res = []; renderDealMain(); return; }
-    deal.res = engine.matchDeal(deal.D, { project: dealProject(), profiles: simProfiles() });
+    deal.res = engine.matchDeal(deal.key && deal.key !== "_new" ? dealWithSub(deal.key, deal.D) : deal.D, { project: dealProject(), profiles: simProfiles() });
     deal.n = 150; renderDealMain();
   }
   function openDeal() {
@@ -4200,7 +4293,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
     const step = () => {
       if (view !== "deal" || !todo.length) return;
       const k = todo.shift();
-      deal.gap[k] = projects.includes(k) ? gapOf(k, engine.matchDeal(DEALS[k], { project: k, profiles: simProfiles() })) : -1;
+      deal.gap[k] = projects.includes(k) ? gapOf(k, engine.matchDeal(dealWithSub(k), { project: k, profiles: simProfiles() })) : -1;
       const g = document.querySelector(`.mand [data-k="${k}"] .mg`); if (g) setGap(g, k);
       setTimeout(step, 30);
     };
